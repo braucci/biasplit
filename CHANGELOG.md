@@ -1,0 +1,28 @@
+# Changelog
+
+Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento semantico.
+
+## [1.1.0] — 2026-11-28
+
+### Corretto
+- Chrome (e gli altri browser) su iPhone/iPad: i pulsanti di scaricamento non producevano file. Su iOS questi browser usano WKWebView, che non scarica i `blob:` URL; ora vi si usano `data:` URL.
+- Decodifica più tollerante: un rifiuto di `HTMLImageElement.decode()` non blocca più il caricamento se l'immagine è stata letta.
+- Condivisione: chiamata senza titolo, che su iOS può far ignorare i file; messaggio chiaro se il browser non la supporta.
+
+### Aggiunto
+- Anteprima a piena risoluzione delle due uscite: su telefono e tablet si salvano anche con pressione prolungata → *Salva in Foto*, in qualunque browser.
+- Messaggio specifico per i file HEIC nei browser che non li decodificano (Chrome, Edge, Firefox su computer).
+- Diagnostica: toccando il numero di versione si leggono browser, supporto alla condivisione di file e modalità di scaricamento.
+
+## [1.0.0] — 2026-11-28
+
+### Aggiunto
+- Divisione di una foto in due metà congruenti (1 · sinistra, 2 · destra) per la pubblicazione affiancata su X.
+- Ritaglio opzionale del panorama complessivo (2:1, 16:9, 7:4, 3:2, 4:3, 1:1, 3:4) con posizione regolabile.
+- Compensazione della fessura di X (0–6 % della larghezza di una metà): eliminazione di una fascia centrale per mantenere allineate le linee che attraversano il taglio.
+- Limite del lato lungo (4096 / 3072 / 2048 / 1600 px) e dell'area del canvas (16,7 MP, vincolo di Safari iOS); riduzione progressiva per passi di fattore ≤ 2.
+- Esportazione JPEG (qualità 70–100) o PNG, con indicazione del peso e avviso oltre i 5 MB.
+- Salvataggio in Foto tramite foglio di condivisione (Web Share API) e scaricamento diretto dei file.
+- Anteprima della sorgente con linee di taglio e dell'impaginazione su X.
+- PWA installabile e funzionante offline (manifest, service worker, icone).
+- Test del motore geometrico (`npm test`) e controllo a livello di pixel nel browser (`test/pixel-check.html`).

@@ -1,0 +1,22 @@
+{
+  "name": "biasplit",
+  "version": "1.1.0",
+  "description": "Divide una foto in due metà da pubblicare affiancate su X, per un effetto panoramico. PWA statica, elaborazione locale.",
+  "type": "module",
+  "private": true,
+  "author": "B. Raucci",
+  "license": "MIT",
+  "homepage": "https://braucci.github.io/biasplit/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/braucci/biasplit.git"
+  },
+  "keywords": ["x", "twitter", "panorama", "split", "pwa", "canvas"],
+  "scripts": {
+    "test": "node --test test/core.test.mjs",
+    "serve": "python3 -m http.server 8000"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

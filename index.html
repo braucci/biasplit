@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BiaSplit — Panoramiche in due metà per X</title>
+  <meta name="description" content="Divide una foto in due metà da pubblicare affiancate su X, per un effetto panoramico. Elaborazione interamente locale.">
+  <meta name="author" content="B. Raucci">
+  <meta name="theme-color" content="#0a0e13">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BiaSplit">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Orbitron:wght@700&family=Space+Grotesk:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img class="logo" src="icons/icon.svg" alt="" width="40" height="40">
+      <div>
+        <h1>Bia<span>Split</span></h1>
+        <p class="sub">Panoramiche in due metà per X</p>
+      </div>
+    </div>
+    <button type="button" class="ver mono" id="ver" title="Informazioni sul browser">v—</button>
+  </header>
+
+  <main>
+    <section class="panel drop" id="drop">
+      <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
+      <label for="file" class="btn primary big" id="pickLabel">Scegli una foto</label>
+      <p class="hint">oppure trascinala qui · incollala con ⌘V / Ctrl+V</p>
+      <p class="meta mono" id="meta" hidden></p>
+    </section>
+
+    <div id="work" hidden>
+      <section class="panel">
+        <h2><span class="idx mono">01</span> Sorgente</h2>
+        <div class="stage"><canvas id="srcCanvas" aria-label="Foto sorgente con linea di taglio"></canvas></div>
+        <p class="legend mono">
+          <span><i class="k k-cut"></i>taglio</span>
+          <span><i class="k k-strip"></i>fascia eliminata</span>
+          <span><i class="k k-dim"></i>fuori ritaglio</span>
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2><span class="idx mono">02</span> Parametri</h2>
+
+        <div class="field">
+          <span class="label">Formato del panorama</span>
+          <div class="chips" id="aspects" role="radiogroup" aria-label="Formato del panorama"></div>
+        </div>
+
+        <div class="field" id="posField">
+          <label class="label" for="pos">Posizione del ritaglio <output class="mono" id="posOut" for="pos">50 %</output></label>
+          <input type="range" id="pos" min="0" max="100" step="1" value="50">
+        </div>
+
+        <div class="field">
+          <label class="label" for="rho">Compensazione fessura <output class="mono" id="rhoOut" for="rho">0,0 %</output></label>
+          <input type="range" id="rho" min="0" max="6" step="0.1" value="0">
+          <p class="note">Elimina al centro una fascia larga quanto la fessura che X lascia tra le due immagini (in % della larghezza di una metà): le linee che attraversano il taglio restano allineate. 0 % = metà esatte.</p>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label class="label" for="maxSide">Lato lungo massimo</label>
+            <select id="maxSide">
+              <option value="4096">4096 px · limite X</option>
+              <option value="3072">3072 px</option>
+              <option value="2048">2048 px</option>
+              <option value="1600">1600 px</option>
+            </select>
+          </div>
+          <div class="field">
+            <span class="label">Tipo di file</span>
+            <div class="seg" id="fmt" role="group" aria-label="Tipo di file">
+              <button type="button" data-v="jpeg" aria-pressed="true">JPEG</button>
+              <button type="button" data-v="png" aria-pressed="false">PNG</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field" id="qField">
+          <label class="label" for="q">Qualità JPEG <output class="mono" id="qOut" for="q">92</output></label>
+          <input type="range" id="q" min="70" max="100" step="1" value="92">
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="idx mono">03</span> Anteprima su X</h2>
+        <div class="xpost">
+          <div class="xgrid" id="xgrid">
+            <canvas id="pvL" aria-label="Metà sinistra"></canvas>
+            <canvas id="pvR" aria-label="Metà destra"></canvas>
+          </div>
+        </div>
+        <p class="note">Fessura simulata ≈ 2 % della larghezza di una metà, come su X per iPad.</p>
+      </section>
+
+      <section class="panel">
+        <h2><span class="idx mono">04</span> Uscita</h2>
+        <div class="outgrid">
+          <figure>
+            <div class="thumb"><img id="img1" alt="Metà 1, sinistra"></div>
+            <figcaption class="mono"><b>1 · sinistra</b><span id="o1">—</span></figcaption>
+          </figure>
+          <figure>
+            <div class="thumb"><img id="img2" alt="Metà 2, destra"></div>
+            <figcaption class="mono"><b>2 · destra</b><span id="o2">—</span></figcaption>
+          </figure>
+        </div>
+        <p class="note press" id="pressHint" hidden>Puoi anche <b>tenere premuta</b> ciascuna immagine e scegliere <b>Salva in Foto</b>: funziona in qualunque browser, anche dove i pulsanti non sono supportati.</p>
+        <p class="warn" id="warn" hidden></p>
+        <div class="actions">
+          <button type="button" class="btn primary big" id="share" hidden disabled>Salva in Foto / Condividi</button>
+          <button type="button" class="btn" id="dl1" disabled>↓ 1 · sinistra</button>
+          <button type="button" class="btn" id="dl2" disabled>↓ 2 · destra</button>
+          <button type="button" class="btn" id="dlBoth" disabled>↓ Scarica entrambe</button>
+        </div>
+        <p class="tip">Su X seleziona le immagini <b>in ordine</b>: prima la 1 (sinistra), poi la 2 (destra).</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="foot mono">
+    <span>Elaborazione locale: la foto non lascia il dispositivo.</span>
+    <span>© 2026 B. Raucci · MIT · <span id="ver2">v—</span></span>
+  </footer>
+
+  <div class="status mono" id="status" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BiaSplit — controllo a livello di pixel</title>
+<style>
+  body { font: 14px/1.5 ui-monospace, Menlo, monospace; background: #0a0e13; color: #d9e3ec; padding: 20px; }
+  h1 { font-size: 16px; color: #4fd8ff; }
+  table { border-collapse: collapse; margin-top: 12px; }
+  td, th { border: 1px solid #2a3a4a; padding: 6px 10px; text-align: left; }
+  .ok { color: #6df0d2; } .ko { color: #ff8a8a; }
+</style>
+</head>
+<body>
+<h1>BiaSplit — controllo a livello di pixel</h1>
+<p>Esegue la pipeline reale (core.js + render.js) su un'immagine sintetica e confronta le uscite con la sorgente.
+Va aperto tramite un server locale, ad es. <code>npx serve .</code> oppure <code>python3 -m http.server</code>, poi <code>/test/pixel-check.html</code>.</p>
+<table><thead><tr><th>Caso</th><th>Esito</th><th>Dettaglio</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="sum"></p>
+<script type="module">
+import { plan, VERSION } from '../js/core.js';
+import { loadImage, renderHalves, makeCanvas, canvasToBlob } from '../js/render.js';
+
+const W = 1001, H = 777;           // dimensioni dispari di proposito
+const rows = document.getElementById('rows');
+const results = [];
+
+function report(name, ok, detail) {
+  results.push({ name, ok, detail });
+  rows.insertAdjacentHTML('beforeend', `<tr><td>${name}</td><td class="${ok ? 'ok' : 'ko'}">${ok ? 'OK' : 'ERRORE'}</td><td>${detail}</td></tr>`);
+}
+
+// Immagine sintetica: trama sinusoidale + rumore pseudo-casuale (ogni pixel "riconoscibile")
+function synth() {
+  const c = makeCanvas(W, H), ctx = c.getContext('2d');
+  const id = ctx.createImageData(W, H);
+  let s = 12345;
+  const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) >>> 16) & 15;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    id.data[i]     = 120 + 100 * Math.sin(x / 37) + rnd() - 8 | 0;
+    id.data[i + 1] = 120 + 100 * Math.sin(y / 23 + x / 90) + rnd() - 8 | 0;
+    id.data[i + 2] = 120 + 100 * Math.cos((x + y) / 51) + rnd() - 8 | 0;
+    id.data[i + 3] = 255;
+  }
+  ctx.putImageData(id, 0, 0);
+  return { canvas: c, data: id.data };
+}
+
+async function pixels(blob) {
+  const { img, width, height } = await loadImage(blob);
+  const c = makeCanvas(width, height), ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+}
+
+function compareRegion(src, rect, out) {
+  let diff = 0, maxd = 0, se = 0;
+  for (let y = 0; y < rect.h; y++) for (let x = 0; x < rect.w; x++) {
+    const i = ((rect.y + y) * W + rect.x + x) * 4, j = (y * out.width + x) * 4;
+    for (let k = 0; k < 3; k++) {
+      const d = Math.abs(src[i + k] - out.data[j + k]);
+      if (d) diff++;
+      if (d > maxd) maxd = d;
+      se += d * d;
+    }
+  }
+  const mse = se / (rect.w * rect.h * 3);
+  const psnr = mse === 0 ? Infinity : 10 * Math.log10(255 * 255 / mse);
+  return { diff, maxd, psnr };
+}
+
+function meanRGB(data, w, rect) {
+  const m = [0, 0, 0];
+  for (let y = 0; y < rect.h; y++) for (let x = 0; x < rect.w; x++) {
+    const i = ((rect.y + y) * w + rect.x + x) * 4;
+    m[0] += data[i]; m[1] += data[i + 1]; m[2] += data[i + 2];
+  }
+  return m.map((v) => v / (rect.w * rect.h));
+}
+
+async function run() {
+  const { canvas, data } = synth();
+  const srcBlob = await canvasToBlob(canvas, 'image/png');
+  const { img } = await loadImage(srcBlob);
+
+  // 1–4: copia esatta in PNG (nessuna riduzione)
+  const exact = [
+    ['Metà esatte, ρ = 0', {}],
+    ['Compensazione fessura ρ = 3 %', { rho: 0.03 }],
+    ['Ritaglio 16:9, t = 0,25, ρ = 2 %', { ratio: 16 / 9, t: 0.25, rho: 0.02 }],
+    ['Ritaglio 3:4, t = 1', { ratio: 3 / 4, t: 1 }],
+  ];
+  for (const [name, opt] of exact) {
+    const p = plan(W, H, opt);
+    const blobs = await renderHalves(img, p, { type: 'image/png' });
+    const [L, R] = await Promise.all(blobs.map(pixels));
+    const dimsOk = L.width === p.out.w && L.height === p.out.h && R.width === p.out.w && R.height === p.out.h;
+    const cl = compareRegion(data, p.left, L), cr = compareRegion(data, p.right, R);
+    report(name, dimsOk && cl.diff === 0 && cr.diff === 0,
+      `${p.out.w}×${p.out.h}, fascia ${p.strip} px, canali diversi: ${cl.diff} + ${cr.diff}`);
+  }
+
+  // 5: riduzione con limite del lato lungo
+  {
+    const p = plan(W, H, { maxSide: 300 });
+    const blobs = await renderHalves(img, p, { type: 'image/png' });
+    const [L, R] = await Promise.all(blobs.map(pixels));
+    const mL = meanRGB(data, W, p.left), oL = meanRGB(L.data, L.width, { x: 0, y: 0, w: L.width, h: L.height });
+    const mR = meanRGB(data, W, p.right), oR = meanRGB(R.data, R.width, { x: 0, y: 0, w: R.width, h: R.height });
+    const dev = Math.max(...mL.map((v, i) => Math.abs(v - oL[i])), ...mR.map((v, i) => Math.abs(v - oR[i])));
+    const ok = L.width === p.out.w && L.height === p.out.h && Math.max(L.width, L.height) <= 300 && dev < 1.5;
+    report('Riduzione a lato lungo 300 px', ok, `${L.width}×${L.height}, scarto medio colore max ${dev.toFixed(2)}`);
+  }
+
+  // 6: esportazione JPEG
+  {
+    const p = plan(W, H);
+    const blobs = await renderHalves(img, p, { type: 'image/jpeg', quality: 0.92 });
+    const [L, R] = await Promise.all(blobs.map(pixels));
+    const cl = compareRegion(data, p.left, L), cr = compareRegion(data, p.right, R);
+    const ok = blobs.every((b) => b.type === 'image/jpeg') && L.width === p.out.w && Math.min(cl.psnr, cr.psnr) > 30;
+    report('JPEG qualità 92', ok, `PSNR ${cl.psnr.toFixed(1)} / ${cr.psnr.toFixed(1)} dB, ${blobs.map((b) => b.size).join(' + ')} byte`);
+  }
+
+  const pass = results.every((r) => r.ok);
+  document.getElementById('sum').innerHTML = `<b class="${pass ? 'ok' : 'ko'}">${pass ? 'Tutti i controlli superati' : 'Controlli falliti'}</b> · BiaSplit v${VERSION}`;
+  window.__results = { pass, results };
+}
+
+run().catch((e) => { report('Esecuzione', false, e.message); window.__results = { pass: false, error: e.message, results }; });
+</script>
+</body>
+</html>
