@@ -399,9 +399,29 @@ function init() {
   syncControls();
   mosaic.sync();
   applyMode();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => { /* offline non disponibile */ });
-  }
+  registerServiceWorker();
+}
+
+/**
+ * Service worker. Quando una nuova versione prende il controllo della pagina
+ * (evento controllerchange) si ricarica una sola volta, così tutti i file
+ * appartengono alla stessa versione; se c'è una foto aperta si avvisa soltanto,
+ * per non perdere il lavoro.
+ */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;   // primo avvio: nulla da aggiornare
+    if (state.img) {
+      status('Nuova versione disponibile: ricarica la pagina per usarla.', 'info');
+      return;
+    }
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js').catch(() => { /* offline non disponibile */ });
 }
 
 init();

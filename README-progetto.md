@@ -1,6 +1,6 @@
 # BiaSplit — documentazione tecnica
 
-Versione 1.2.0 · © 2026 B. Raucci · Licenza MIT
+Versione 1.2.1 · © 2026 B. Raucci · Licenza MIT
 
 ## 1. Obiettivo
 
@@ -23,12 +23,14 @@ biasplit/
 ├── js/mosaic.js            mosaico: motore puro (impaginazione, rumore, profili di bordo)
 ├── js/mosaic-render.js     mosaico: disegno delle tessere su canvas
 ├── js/mosaic-ui.js         mosaico: controlli, anteprima, generazione
-├── sw.js                   service worker (offline)
+├── sw.js                   service worker (offline, «prima la rete»)
+├── tools/bump-version.mjs  aggiorna la versione in tutti i file
 ├── manifest.webmanifest    metadati PWA
 ├── icons/                  icone SVG e PNG (192, 512, maskable, apple-touch)
 └── test/
     ├── core.test.mjs       test del motore del dittico (node --test)
     ├── mosaic.test.mjs     test del motore del mosaico (node --test)
+    ├── release.test.mjs    coerenza della versione fra i file
     └── pixel-check.html    controllo a livello di pixel nel browser
 ```
 
@@ -110,13 +112,21 @@ Nomi dei file: `<nome>_1_sx.<ext>` e `<nome>_2_dx.<ext>`, con il nome ripulito d
 
 ## 8. PWA e funzionamento offline
 
-Il service worker precarica l'app all'installazione e serve poi le risorse con strategia *stale-while-revalidate* (risposta immediata dalla cache, aggiornamento in background); i font di Google sono memorizzati alla prima visita. Tutti i percorsi sono relativi, quindi l'app funziona in qualunque sottocartella di GitHub Pages.
+Tutti i percorsi sono relativi, quindi l'app funziona in qualunque sottocartella di GitHub Pages.
 
-**Procedura di rilascio**: aggiornare la versione in `js/core.js` (`VERSION`), `sw.js` (`CACHE`), `package.json`, e aggiungere la voce in `CHANGELOG.md`.
+**Il problema degli aggiornamenti.** GitHub Pages serve ogni file con `Cache-Control: max-age=600`: per 10 minuti il browser può riusare la propria copia senza interpellare il server. Fino alla 1.2.0 il service worker usava *stale-while-revalidate* e precaricava passando per quella cache HTTP: subito dopo un rilascio si poteva così ottenere la pagina nuova con stili e script vecchi. Il difetto è stato riprodotto con un banco di prova (server con la stessa intestazione, rilascio simulato) e risolto su tre livelli:
+
+1. **Versione negli indirizzi.** `index.html` richiede `css/style.css?v=<versione>` e `js/app.js?v=<versione>`; una *import map* rimappa ogni modulo (`./js/core.js` → `./js/core.js?v=<versione>`), così anche gli `import` interni cambiano indirizzo a ogni rilascio. Un indirizzo nuovo non può essere servito da nessuna cache vecchia, nemmeno da quella in memoria della scheda già aperta. I browser senza import map (Safari < 16.4) caricano i moduli senza versione: l'app funziona, senza questa garanzia.
+2. **Service worker «prima la rete».** Con connessione, ogni file è rivalidato con il server (`cache: 'no-cache'`, risposta 304 leggera se invariato); la copia locale serve offline o se la rete non risponde entro 4 s. Il precache usa `cache: 'reload'` e scavalca la cache HTTP. Le chiavi della cache ignorano la query `?v=`, quindi l'app funziona offline anche con gli indirizzi versionati.
+3. **Ricarica automatica.** Quando un nuovo service worker prende il controllo (`controllerchange`) la pagina si ricarica una volta; se c'è una foto aperta compare solo un avviso, per non perdere il lavoro.
+
+Esito del banco di prova dopo un rilascio: con il vecchio service worker la versione restava la precedente anche dopo più ricariche; con quello nuovo nuova scheda, prima ricarica e funzionamento offline mostrano tutti la versione corretta.
+
+**Procedura di rilascio**: `npm run bump -- <versione>` aggiorna la versione in `js/core.js`, `sw.js`, `package.json`, `index.html` (tutti i `?v=`) e in questo documento; poi si aggiunge la voce in `CHANGELOG.md` e si esegue `npm test`, che verifica la coerenza (`test/release.test.mjs`: stessa versione ovunque, ogni modulo di `js/` presente nell'import map e nel precache).
 
 ## 9. Verifica
 
-- `npm test`: 21 test. Per il dittico, 11 test del motore, tra cui il caso reale $1086 \times 1448 \to 2 \times (543 \times 1448)$, la relazione $w_s \approx \rho h$, i limiti d'uscita e un test di proprietà su 20 000 configurazioni casuali (dimensioni, formato, posizione, $\rho$, lato lungo) che verifica gli invarianti: metà congruenti e contigue alla fascia, ritaglio interno all'immagine, nessun ingrandimento, area entro il limite iOS, rapporto d'aspetto conservato entro l'arrotondamento.
+- `npm test`: 24 test (3 di coerenza del rilascio, § 8). Per il dittico, 11 test del motore, tra cui il caso reale $1086 \times 1448 \to 2 \times (543 \times 1448)$, la relazione $w_s \approx \rho h$, i limiti d'uscita e un test di proprietà su 20 000 configurazioni casuali (dimensioni, formato, posizione, $\rho$, lato lungo) che verifica gli invarianti: metà congruenti e contigue alla fascia, ritaglio interno all'immagine, nessun ingrandimento, area entro il limite iOS, rapporto d'aspetto conservato entro l'arrotondamento.
 - `test/pixel-check.html` (da aprire tramite server locale): esegue la pipeline reale su un'immagine sintetica $1001 \times 777$ e confronta le uscite PNG con la sorgente. Nei casi senza riduzione (metà esatte, $\rho = 3\,\%$, ritaglio 16:9 con $\rho = 2\,\%$, ritaglio 3:4) richiede zero differenze su tutti i canali; verifica inoltre la riduzione a 300 px (conservazione del colore medio) e l'esportazione JPEG (PSNR > 30 dB).
 
 ## 10. Compatibilità

@@ -2,6 +2,18 @@
 
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento semantico.
 
+## [1.2.1] — 2026-11-29
+
+### Corretto
+- Dopo un aggiornamento il browser poteva mostrare la pagina nuova con stili e script della versione precedente (cache di 10 minuti di GitHub Pages più strategia *stale-while-revalidate* del service worker).
+  - Versione negli indirizzi di stili e script, con *import map* per i moduli.
+  - Service worker «prima la rete», con precache che scavalca la cache HTTP.
+  - Ricarica automatica quando entra in funzione una nuova versione (solo avviso se c'è una foto aperta).
+
+### Aggiunto
+- `npm run bump -- <versione>`: aggiorna la versione in tutti i file.
+- `test/release.test.mjs`: verifica la coerenza della versione, dell'import map e del precache.
+
 ## [1.2.0] — 2026-11-29
 
 ### Aggiunto

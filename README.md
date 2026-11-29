@@ -31,10 +31,13 @@ Apri l'app in Safari → *Condividi* → *Aggiungi alla schermata Home*. Dopo il
 3. *Settings → Pages → Build and deployment*: sorgente *Deploy from a branch*, ramo `main`, cartella `/ (root)`.
 4. Dopo un paio di minuti l'app è raggiungibile all'indirizzo `https://<utente>.github.io/biasplit/`.
 
+Il file `.nojekyll` è nascosto nel Finder (⌘⇧. per mostrarlo): se non viene caricato non succede nulla di grave, GitHub elabora il sito con Jekyll senza alterare i file dell'app.
+
 ## Sviluppo
 
 ```bash
-npm test                 # test del motore geometrico (Node ≥ 18, nessuna dipendenza)
+npm test                 # test dei motori e coerenza del rilascio (Node ≥ 18, nessuna dipendenza)
+npm run bump -- 1.3.0    # nuova versione in tutti i file
 python3 -m http.server   # poi apri http://localhost:8000 e /test/pixel-check.html
 ```
 

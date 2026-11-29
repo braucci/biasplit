@@ -1,6 +1,6 @@
 {
   "name": "biasplit",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Dittici panoramici e mosaici dai bordi logori per X, a partire da una foto. PWA statica, elaborazione locale.",
   "type": "module",
   "private": true,
@@ -11,10 +11,18 @@
     "type": "git",
     "url": "https://github.com/braucci/biasplit.git"
   },
-  "keywords": ["x", "twitter", "panorama", "split", "pwa", "canvas"],
+  "keywords": [
+    "x",
+    "twitter",
+    "panorama",
+    "split",
+    "pwa",
+    "canvas"
+  ],
   "scripts": {
-    "test": "node --test test/core.test.mjs test/mosaic.test.mjs",
-    "serve": "python3 -m http.server 8000"
+    "test": "node --test test/core.test.mjs test/mosaic.test.mjs test/release.test.mjs",
+    "serve": "python3 -m http.server 8000",
+    "bump": "node tools/bump-version.mjs"
   },
   "engines": {
     "node": ">=18"
