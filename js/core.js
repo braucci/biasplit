@@ -9,7 +9,7 @@
  * © 2026 B. Raucci — Licenza MIT
  */
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 /** Lato lungo massimo accettato da X prima del ricampionamento lato server. */
 export const X_MAX_SIDE = 4096;

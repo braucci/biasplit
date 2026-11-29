@@ -1,83 +1,118 @@
 /**
- * BiaSplit — interfaccia
+ * BiaSplit — interfaccia principale
  * ------------------------------------------------------------
- * Collega il motore (core.js) e la pipeline di rendering (render.js)
- * agli elementi della pagina. Nessun dato lascia il dispositivo.
+ * Caricamento della foto (condiviso), schede dei moduli e modulo
+ * «Dittico per X». Il modulo «Mosaico» è in mosaic-ui.js.
+ * Nessun dato lascia il dispositivo.
  *
  * © 2026 B. Raucci — Licenza MIT
  */
 
 import { VERSION, ASPECTS, X_MAX_BYTES, plan as makePlan, outputNames, formatBytes } from './core.js';
-import { loadImage, renderHalves, makePreview, releaseCanvas, blobToDataURL } from './render.js';
-
-/* Ambiente. Su iOS tutti i browser usano WebKit tramite WKWebView, che a
- * differenza di Safari non scarica i blob: URL; i data: URL invece funzionano.
- * Chrome per iOS inietta l'oggetto __gCrWeb, Firefox per iOS __firefox__. */
-const UA = navigator.userAgent;
-const IS_IOS = /iP(hone|ad|od)/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
-const IOS_THIRD_PARTY = IS_IOS && (/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(UA) || '__gCrWeb' in window || '__firefox__' in window);
-const USE_DATA_URL = IOS_THIRD_PARTY;
-const IS_TOUCH = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+import { loadImage, renderHalves, makePreview, releaseCanvas } from './render.js';
+import { MOSAIC_DEFAULTS } from './mosaic.js';
+import { BACKGROUNDS } from './mosaic-render.js';
+import { createMosaicModule } from './mosaic-ui.js';
+import {
+  IS_TOUCH, fmtPct, status, statusClear, prepareOutputs, releaseOutputs,
+  canShareFiles, shareFiles, downloadOutput, diagnostics,
+} from './ui.js';
 
 /** Fessura simulata nell'anteprima: ≈ 2 % (misurata su X per iPad: 8 px su 421 px). */
 const X_GAP_RHO = 0.02;
 const PREVIEW_MAX = 1400;
 const DEBOUNCE_MS = 350;
 const STORE_KEY = 'biasplit:settings';
+const MAX_SIDES = [4096, 3072, 2048, 1600];
 
 const $ = (id) => document.getElementById(id);
 const el = {
-  drop: $('drop'), file: $('file'), pickLabel: $('pickLabel'), meta: $('meta'), work: $('work'),
+  tabs: $('tabs'), drop: $('drop'), file: $('file'), pickLabel: $('pickLabel'), meta: $('meta'), work: $('work'),
   src: $('srcCanvas'), aspects: $('aspects'), posField: $('posField'), pos: $('pos'), posOut: $('posOut'),
   rho: $('rho'), rhoOut: $('rhoOut'), maxSide: $('maxSide'), fmt: $('fmt'), qField: $('qField'),
   q: $('q'), qOut: $('qOut'), xgrid: $('xgrid'), pvL: $('pvL'), pvR: $('pvR'),
   o1: $('o1'), o2: $('o2'), warn: $('warn'), share: $('share'), dl1: $('dl1'), dl2: $('dl2'),
-  dlBoth: $('dlBoth'), status: $('status'), img1: $('img1'), img2: $('img2'),
-  pressHint: $('pressHint'), ver: $('ver'),
+  dlBoth: $('dlBoth'), img1: $('img1'), img2: $('img2'), pressHint: $('pressHint'), ver: $('ver'),
 };
 
 const state = {
+  mod: 'split',
   name: '', img: null, imgUrl: null, W: 0, H: 0,
   preview: null, k: 1,
-  settings: { aspect: 'originale', t: 0.5, rho: 0, maxSide: 4096, fmt: 'jpeg', q: 92 },
-  plan: null, files: null, urls: [], dataUrls: [], job: 0, timer: 0,
+  settings: {
+    aspect: 'originale', t: 0.5, rho: 0, maxSide: 4096, fmt: 'jpeg', q: 92,
+    mz: { ...MOSAIC_DEFAULTS, seed: 1 + Math.floor(Math.random() * 999999), bg: 'avorio', maxSide: 4096, fmt: 'jpeg', q: 92 },
+  },
+  plan: null, out: null, job: 0, timer: 0,
 };
 
-/* ------------------------------------------------------------ utilità */
+/* ------------------------------------------------------------ impostazioni */
 
-const fmtPct = (v, d = 1) => `${Number(v).toFixed(d).replace('.', ',')} %`;
-
-let statusTimer = 0;
-function status(msg, kind = '') {
-  clearTimeout(statusTimer);
-  el.status.textContent = msg;
-  el.status.className = `status mono show ${kind}`;
-  if (kind !== 'busy') statusTimer = setTimeout(() => el.status.classList.remove('show'), kind === 'err' || kind === 'info' ? 6000 : 2200);
-}
-const statusClear = () => el.status.classList.remove('show');
+const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
 
 function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-    if (s && typeof s === 'object') {
-      if (s.aspect in ASPECTS) state.settings.aspect = s.aspect;
-      if (Number.isFinite(s.rho)) state.settings.rho = Math.min(6, Math.max(0, s.rho));
-      if ([4096, 3072, 2048, 1600].includes(s.maxSide)) state.settings.maxSide = s.maxSide;
-      if (s.fmt === 'jpeg' || s.fmt === 'png') state.settings.fmt = s.fmt;
-      if (Number.isFinite(s.q)) state.settings.q = Math.min(100, Math.max(70, s.q));
+    if (!s || typeof s !== 'object') return;
+    const d = state.settings;
+    if (s.mod === 'split' || s.mod === 'mosaic') state.mod = s.mod;
+    if (s.aspect in ASPECTS) d.aspect = s.aspect;
+    d.rho = num(s.rho, 0, 6) ?? d.rho;
+    if (MAX_SIDES.includes(s.maxSide)) d.maxSide = s.maxSide;
+    if (s.fmt === 'jpeg' || s.fmt === 'png') d.fmt = s.fmt;
+    d.q = num(s.q, 70, 100) ?? d.q;
+    const m = s.mz;
+    if (m && typeof m === 'object') {
+      const z = d.mz;
+      z.rows = num(m.rows, 1, 6) ?? z.rows;
+      z.cols = num(m.cols, 1, 6) ?? z.cols;
+      z.gap = num(m.gap, 0, 8) ?? z.gap;
+      z.margin = num(m.margin, 0, 10) ?? z.margin;
+      for (const key of ['wear', 'jitter', 'shadow', 'gloss', 'tone']) z[key] = num(m[key], 0, 100) ?? z[key];
+      z.seed = num(m.seed, 1, 999999) ?? z.seed;
+      if (m.bg in BACKGROUNDS) z.bg = m.bg;
+      if (MAX_SIDES.includes(m.maxSide)) z.maxSide = m.maxSide;
+      if (m.fmt === 'jpeg' || m.fmt === 'png') z.fmt = m.fmt;
+      z.q = num(m.q, 70, 100) ?? z.q;
     }
   } catch { /* archiviazione non disponibile: si usano i valori predefiniti */ }
 }
+
 function saveSettings() {
   try {
-    const { aspect, rho, maxSide, fmt, q } = state.settings;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ aspect, rho, maxSide, fmt, q }));
+    const { aspect, rho, maxSide, fmt, q, mz } = state.settings;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ mod: state.mod, aspect, rho, maxSide, fmt, q, mz }));
   } catch { /* nessuna persistenza: non è un errore */ }
 }
 
-/* ------------------------------------------------------------ controlli */
+/* ------------------------------------------------------------ modulo Mosaico */
+
+const mosaic = createMosaicModule({
+  settings: state.settings.mz,
+  save: saveSettings,
+  getPhoto: () => (state.img ? { img: state.img, W: state.W, H: state.H, preview: state.preview, name: state.name } : null),
+});
+
+/* ------------------------------------------------------------ schede */
+
+function applyMode() {
+  for (const b of el.tabs.querySelectorAll('[role="tab"]')) {
+    b.setAttribute('aria-selected', String(b.dataset.mod === state.mod));
+  }
+  el.work.hidden = !(state.img && state.mod === 'split');
+  mosaic.activate(state.mod === 'mosaic');
+  if (state.mod === 'split') changed();
+  saveSettings();
+}
+
+/* ------------------------------------------------------------ controlli del dittico */
 
 function buildControls() {
+  el.tabs.addEventListener('click', (e) => {
+    const m = e.target.closest('[role="tab"]')?.dataset.mod;
+    if (m && m !== state.mod) { state.mod = m; applyMode(); }
+  });
+
   for (const key of Object.keys(ASPECTS)) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -101,10 +136,10 @@ function buildControls() {
   });
 
   el.file.addEventListener('change', () => { if (el.file.files[0]) openFile(el.file.files[0]); el.file.value = ''; });
-  el.share.addEventListener('click', share);
-  el.dl1.addEventListener('click', () => download(0));
-  el.dl2.addEventListener('click', () => download(1));
-  el.dlBoth.addEventListener('click', () => { download(0); setTimeout(() => download(1), 450); });
+  el.share.addEventListener('click', () => state.out && shareFiles(state.out.files));
+  el.dl1.addEventListener('click', () => downloadOutput(state.out, 0));
+  el.dl2.addEventListener('click', () => downloadOutput(state.out, 1));
+  el.dlBoth.addEventListener('click', () => { downloadOutput(state.out, 0); setTimeout(() => downloadOutput(state.out, 1), 450); });
 
   // Trascina e rilascia
   ['dragenter', 'dragover'].forEach((t) => document.addEventListener(t, (e) => {
@@ -152,7 +187,7 @@ async function openFile(file) {
     const { img, url, width, height } = await loadImage(file);
     if (state.imgUrl) URL.revokeObjectURL(state.imgUrl);
     if (state.preview) releaseCanvas(state.preview);
-    Object.assign(state, { name: file.name || 'panorama', img, imgUrl: url, W: width, H: height });
+    Object.assign(state, { name: file.name || 'foto', img, imgUrl: url, W: width, H: height });
     const pv = makePreview(img, width, height, PREVIEW_MAX);
     state.preview = pv.canvas;
     state.k = pv.k;
@@ -161,20 +196,20 @@ async function openFile(file) {
     el.meta.textContent = `${state.name} · ${width}×${height} px · ${(width * height / 1e6).toFixed(1).replace('.', ',')} MP`;
     el.drop.classList.add('loaded');
     el.pickLabel.textContent = 'Cambia foto';
-    el.work.hidden = false;
     statusClear();
-    changed();
+    mosaic.photoChanged();
+    applyMode();
   } catch (err) {
     status(err.message || 'Impossibile aprire il file.', 'err');
   }
 }
 
-/* ------------------------------------------------------------ aggiornamento */
+/* ------------------------------------------------------------ dittico: aggiornamento */
 
 /** Ricalcola il piano e le anteprime; pianifica la generazione dei file. */
 function changed(geometry = true) {
   saveSettings();
-  if (!state.img) return;
+  if (!state.img || state.mod !== 'split') return;
   if (geometry) {
     const s = state.settings;
     try {
@@ -291,7 +326,7 @@ function drawX() {
 
 /** Limita l'altezza dell'anteprima affiancata a circa metà schermo. */
 function layoutX() {
-  if (!state.plan) return;
+  if (!state.plan || el.work.hidden) return;
   const { left } = state.plan;
   const totalRatio = (2 + X_GAP_RHO) * (left.w / left.h);
   const maxH = Math.min(window.innerHeight * 0.55, 620);
@@ -300,16 +335,14 @@ function layoutX() {
   el.xgrid.style.columnGap = `${(X_GAP_RHO / (2 + X_GAP_RHO)) * 100}%`;
 }
 
-/* ------------------------------------------------------------ generazione */
+/* ------------------------------------------------------------ dittico: generazione */
 
 function invalidateOutputs() {
   state.job++;
   el.img1.removeAttribute('src');
   el.img2.removeAttribute('src');
-  state.urls.forEach((u) => URL.revokeObjectURL(u));
-  state.urls = [];
-  state.dataUrls = [];
-  state.files = null;
+  releaseOutputs(state.out);
+  state.out = null;
   for (const b of [el.share, el.dl1, el.dl2, el.dlBoth]) b.disabled = true;
   if (state.plan) {
     const o = state.plan.out;
@@ -329,15 +362,11 @@ async function generate() {
     const names = outputNames(state.name, s.fmt === 'png' ? 'png' : 'jpg');
     const now = Date.now();
     const files = blobs.map((b, i) => new File([b], names[i], { type, lastModified: now + i }));
-    // Su iOS le immagini mostrate e i collegamenti di download usano data: URL,
-    // gli unici che WKWebView sa salvare (pressione prolungata, download).
-    const dataUrls = IS_IOS ? await Promise.all(files.map(blobToDataURL)) : [];
-    if (job !== state.job) return;
-    state.files = files;
-    state.urls = files.map((f) => URL.createObjectURL(f));
-    state.dataUrls = dataUrls;
-    el.img1.src = dataUrls[0] || state.urls[0];
-    el.img2.src = dataUrls[1] || state.urls[1];
+    const out = await prepareOutputs(files);
+    if (job !== state.job) { releaseOutputs(out); return; }
+    state.out = out;
+    el.img1.src = out.src(0);
+    el.img2.src = out.src(1);
 
     const dims = `${p.out.w}×${p.out.h} px`;
     el.o1.textContent = `${dims} · ${formatBytes(blobs[0].size)}`;
@@ -349,8 +378,7 @@ async function generate() {
       el.warn.textContent = 'Almeno un file supera i 5 MB ammessi da X: scegli JPEG, riduci la qualità o il lato lungo.';
     }
 
-    const canShare = canShareFiles(state.files);
-    el.share.hidden = !canShare;
+    el.share.hidden = !canShareFiles(files);
     el.pressHint.hidden = !IS_TOUCH;
     for (const b of [el.share, el.dl1, el.dl2, el.dlBoth]) b.disabled = false;
     statusClear();
@@ -358,50 +386,6 @@ async function generate() {
   } catch (err) {
     if (job === state.job) status(err.message || 'Errore durante l\'elaborazione.', 'err');
   }
-}
-
-/* ------------------------------------------------------------ salvataggio */
-
-function canShareFiles(files) {
-  try {
-    return !!(navigator.canShare && navigator.share && navigator.canShare({ files }));
-  } catch {
-    return false;
-  }
-}
-
-async function share() {
-  if (!state.files) return;
-  try {
-    // Nessun titolo né testo: su iOS la loro presenza può far ignorare i file.
-    await navigator.share({ files: state.files });
-  } catch (err) {
-    if (err?.name !== 'AbortError') {
-      status(IS_TOUCH
-        ? 'Condivisione non disponibile: tieni premute le immagini e scegli “Salva in Foto”.'
-        : 'Condivisione non disponibile: usa i pulsanti di scaricamento.', 'err');
-    }
-  }
-}
-
-function download(i) {
-  if (!state.files) return;
-  const a = document.createElement('a');
-  a.href = USE_DATA_URL && state.dataUrls[i] ? state.dataUrls[i] : state.urls[i];
-  a.download = state.files[i].name;
-  a.rel = 'noopener';
-  document.body.append(a);
-  a.click();
-  a.remove();
-}
-
-/** Riepilogo dell'ambiente, mostrato toccando il numero di versione. */
-function diagnostics() {
-  const engine = IS_IOS
-    ? (IOS_THIRD_PARTY ? 'iOS · browser WebKit di terze parti' : 'iOS · Safari')
-    : (/Edg\//.test(UA) ? 'Edge' : /Chrome\//.test(UA) ? 'Chrome' : /Firefox\//.test(UA) ? 'Firefox' : /Safari\//.test(UA) ? 'Safari' : 'altro');
-  const probe = [new File([new Uint8Array(1)], 'x.jpg', { type: 'image/jpeg' })];
-  return `${engine} · condivisione file: ${canShareFiles(probe) ? 'sì' : 'no'} · download: ${USE_DATA_URL ? 'data URL' : 'blob URL'}`;
 }
 
 /* ------------------------------------------------------------ avvio */
@@ -413,6 +397,8 @@ function init() {
   loadSettings();
   buildControls();
   syncControls();
+  mosaic.sync();
+  applyMode();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* offline non disponibile */ });
   }

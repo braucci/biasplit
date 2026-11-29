@@ -1,10 +1,12 @@
 # BiaSplit — documentazione tecnica
 
-Versione 1.1.0 · © 2026 B. Raucci · Licenza MIT
+Versione 1.2.0 · © 2026 B. Raucci · Licenza MIT
 
 ## 1. Obiettivo
 
 Quando un post di X contiene due immagini, il client le impagina affiancate, con la stessa altezza e una sottile fessura tra loro. Se le due immagini sono le metà sinistra e destra di una stessa foto, l'osservatore ricompone la veduta: si ottiene un effetto panoramico. BiaSplit automatizza la divisione, ne controlla la geometria e produce file conformi ai limiti di X e dei browser mobili.
+
+Dalla versione 1.2.0 un secondo modulo, **Mosaico**, ricompone la foto come una griglia di tessere stampate separatamente e accostate, con bordi logori e ritagli imperfetti (§ 12).
 
 ## 2. Architettura
 
@@ -14,18 +16,23 @@ Applicazione web statica (HTML, CSS, moduli ES), senza dipendenze né fase di co
 biasplit/
 ├── index.html              struttura della pagina
 ├── css/style.css           stile "cockpit"
-├── js/core.js              motore geometrico puro (nessun DOM), testabile in Node
+├── js/core.js              dittico: motore geometrico puro (nessun DOM), testabile in Node
 ├── js/render.js            pipeline canvas: decodifica, estrazione, riduzione, esportazione
-├── js/app.js               interfaccia: controlli, anteprime, condivisione, scaricamento
+├── js/app.js               caricamento della foto, schede dei moduli, interfaccia del dittico
+├── js/ui.js                servizi comuni: ambiente, messaggi, condivisione, scaricamento
+├── js/mosaic.js            mosaico: motore puro (impaginazione, rumore, profili di bordo)
+├── js/mosaic-render.js     mosaico: disegno delle tessere su canvas
+├── js/mosaic-ui.js         mosaico: controlli, anteprima, generazione
 ├── sw.js                   service worker (offline)
 ├── manifest.webmanifest    metadati PWA
 ├── icons/                  icone SVG e PNG (192, 512, maskable, apple-touch)
 └── test/
-    ├── core.test.mjs       test del motore (node --test)
+    ├── core.test.mjs       test del motore del dittico (node --test)
+    ├── mosaic.test.mjs     test del motore del mosaico (node --test)
     └── pixel-check.html    controllo a livello di pixel nel browser
 ```
 
-La separazione segue lo schema motore/interfaccia: `core.js` contiene solo aritmetica intera sui rettangoli e verifica i propri invarianti (`checkInvariants`); `render.js` dipende dal canvas ma non dalla pagina; `app.js` è l'unico modulo che conosce il DOM.
+La separazione segue lo schema motore/interfaccia: `core.js` e `mosaic.js` contengono solo aritmetica e verificano i propri invarianti (`checkInvariants`, `checkMosaicLayout`); `render.js` e `mosaic-render.js` dipendono dal canvas ma non dalla pagina; `app.js`, `ui.js` e `mosaic-ui.js` sono gli unici moduli che conoscono il DOM.
 
 ## 3. Geometria
 
@@ -109,7 +116,7 @@ Il service worker precarica l'app all'installazione e serve poi le risorse con s
 
 ## 9. Verifica
 
-- `npm test`: 11 test del motore, tra cui il caso reale $1086 \times 1448 \to 2 \times (543 \times 1448)$, la relazione $w_s \approx \rho h$, i limiti d'uscita e un test di proprietà su 20 000 configurazioni casuali (dimensioni, formato, posizione, $\rho$, lato lungo) che verifica gli invarianti: metà congruenti e contigue alla fascia, ritaglio interno all'immagine, nessun ingrandimento, area entro il limite iOS, rapporto d'aspetto conservato entro l'arrotondamento.
+- `npm test`: 21 test. Per il dittico, 11 test del motore, tra cui il caso reale $1086 \times 1448 \to 2 \times (543 \times 1448)$, la relazione $w_s \approx \rho h$, i limiti d'uscita e un test di proprietà su 20 000 configurazioni casuali (dimensioni, formato, posizione, $\rho$, lato lungo) che verifica gli invarianti: metà congruenti e contigue alla fascia, ritaglio interno all'immagine, nessun ingrandimento, area entro il limite iOS, rapporto d'aspetto conservato entro l'arrotondamento.
 - `test/pixel-check.html` (da aprire tramite server locale): esegue la pipeline reale su un'immagine sintetica $1001 \times 777$ e confronta le uscite PNG con la sorgente. Nei casi senza riduzione (metà esatte, $\rho = 3\,\%$, ritaglio 16:9 con $\rho = 2\,\%$, ritaglio 3:4) richiede zero differenze su tutti i canali; verifica inoltre la riduzione a 300 px (conservazione del colore medio) e l'esportazione JPEG (PSNR > 30 dB).
 
 ## 10. Compatibilità
@@ -126,3 +133,46 @@ Dove la condivisione di file non è disponibile il pulsante relativo non compare
 ## 11. Note sull'impaginazione di X
 
 L'impaginazione dipende dal client: nell'app per iPad le due metà sono mostrate per intero, alla loro proporzione; altri client possono ritagliarle. Per un risultato più prevedibile si può usare il formato 7:4, che dà metà 7:8, proporzione comunemente indicata per le coppie di immagini su X.
+
+## 12. Modulo Mosaico
+
+### 12.1 Impaginazione
+
+Unità normalizzate: la griglia ha larghezza 1 e altezza $H/W$, cioè la stessa proporzione della foto, che la riempie senza ritagli. Con $n_c$ colonne, $n_r$ righe e fuga relativa $\gamma$ (percentuale della larghezza nominale di una tessera):
+
+$$g = \gamma\,\frac{1}{n_c}, \qquad t_w = \frac{1-(n_c-1)\,g}{n_c}, \qquad t_h = \frac{H/W-(n_r-1)\,g}{n_r}.$$
+
+La foto copre l'intera griglia, fughe comprese: ogni tessera mostra la porzione che le sta sotto, come le luci di una finestra divisa da montanti. Il margine del foglio non scende sotto $g$. Il fattore di scala in pixel rispetta gli stessi vincoli del dittico (lato lungo, area canvas di iOS, nessun ingrandimento) e viene ricalcolato sulle dimensioni intere del foglio, così il contenuto non ne esce mai per arrotondamento.
+
+### 12.2 Taglio imperfetto senza sovrapposizioni
+
+Ogni tessera è un pezzo rigido: ruota di $\theta$ attorno al proprio centro e trasla di $\boldsymbol\delta$, con $|\theta| \le \theta_{\max}$ e $|\boldsymbol\delta| \le \delta_{\max}$, estratti da un generatore pseudo-casuale con seme (stessa variante → stesso risultato, in anteprima e nel file).
+
+**Tesi.** Se $\;2r\sin(\theta_{\max}/2) + \delta_{\max} \le g/2$, con $r$ semidiagonale della tessera, due tessere non si sovrappongono mai.
+
+**Dimostrazione.** Un punto a distanza $\rho \le r$ dal centro, ruotato di $\theta$, descrive una corda lunga $2\rho\sin(|\theta|/2) \le 2r\sin(\theta_{\max}/2)$; la traslazione aggiunge al più $\delta_{\max}$. Per l'ipotesi ogni punto si sposta al più di $g/2$, quindi ogni tessera resta nel proprio rettangolo nominale dilatato di $g/2$. I rettangoli nominali di due tessere adiacenti distano $g$: i dilatati possono avere in comune al più il lato mediano della fuga, che ha area nulla. $\blacksquare$
+
+Il cursore «Irregolarità» chiede $\theta_{\max} = j \cdot 1{,}2^\circ$ e $\delta_{\max} = j \cdot 0{,}8\,\%$ del lato minore ($j \in [0,1]$); se la condizione non è soddisfatta entrambi vengono scalati di $\kappa = \min\!\big(1,\,(g/2)/(2r\sin(\theta_{\max}/2)+\delta_{\max})\big)$. L'anteprima segnala quando la fuga limita la rotazione. Esempio: griglia 3×3 su foto 3:4, fuga 2,5 % → $g/2 \approx 0{,}0042$, $r \approx 0{,}274$: la rotazione ammessa senza traslazione è circa $0{,}87^\circ$.
+
+### 12.3 Bordi logori
+
+Il bordo è descritto da due funzioni dell'ascissa curvilinea normalizzata $u \in [0,1)$ lungo il perimetro (rettangolo con angoli arrotondati a raggi casuali), misurate verso l'interno in frazioni del lato minore:
+
+- $d_o(u)$, bordo del **supporto di carta**: $d_o = a_o\,\tfrac{1}{2}\big(1+f_o(u)\big)$, con $0 \le d_o \le a_o$;
+- $d_i(u)$, bordo della **stampa**: $d_i = d_o + b + a_i\,\tfrac12\big(1+f_i(u)\big) + \sum_k c_k(u)$, quindi $d_i > d_o$: tra i due resta sempre una fascia di carta.
+
+$f_o$ e $f_i$ sono moti browniani frazionari (fBm): somme di ottave di rumore di valore a frequenza doppia e ampiezza ridotta (fattore 0,5 per la carta, 0,62 per la stampa, più ruvida). Il rumore è **periodico**: i nodi sono indicizzati modulo $n$, così il contorno si chiude senza gradino in $u = 0 \equiv 1$; l'interpolazione con la smootherstep $6t^5-15t^4+10t^3$ garantisce continuità di derivata prima e seconda. I termini $c_k$ sono i «morsi» dove la stampa si è staccata: campane $(1-t^2)^2$ centrate in posizioni casuali. Ampiezze, base e numero dei morsi crescono linearmente con l'usura.
+
+### 12.4 Strati di una tessera
+
+1. ombra portata (sfocatura e scostamento proporzionali al lato della tessera) e supporto di carta;
+2. stampa della foto ritagliata da $d_i$, con variazione tonale propria della tessera e alone scuro lungo il bordo;
+3. sfrangiatura: filo chiaro sul bordo della stampa, fibre corte (graffi chiari verso l'interno, sbavature tenui verso la carta), residui di stampa sulla fascia di carta;
+4. riflessi di resina: gradienti radiali e una banda diagonale in fusione *screen*;
+5. su tutto il foglio, una grana uniforme in fusione *overlay*.
+
+Tutte le lunghezze sono proporzionali alla tessera, quindi l'anteprima (lato 1100 px, dalla copia ridotta della foto) e il file finale coincidono a meno della risoluzione. Si usano solo funzioni del canvas disponibili anche su Safari iOS (niente `ctx.filter`), e il rettangolo sorgente di `drawImage` è sempre limitato all'immagine, perché Safari non disegna nulla quando ne esce.
+
+### 12.5 Verifica
+
+`test/mosaic.test.mjs` (10 test): impaginazione del caso 3×3 su foto 3:4, assenza di ingrandimento, determinismo del seme, riduzione di $\kappa$ con fughe strette, errore esplicito per griglie impossibili, test di proprietà su 3000 configurazioni casuali (nessuna tessera oltre la mezza fuga né fuori dal foglio, area entro il limite iOS), profili di bordo ($0 \le d_o < d_i$, chiusura in $u = 0 \equiv 1$), perimetro arrotondato (lunghezza esatta, normali unitarie e interne). Prova completa nel browser: foto 1086×1448 → mosaico 1162×1524; foto da 48 MP → 4096×3123 in circa 2 s su un processore da computer.

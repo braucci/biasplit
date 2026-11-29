@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>BiaSplit — Panoramiche in due metà per X</title>
-  <meta name="description" content="Divide una foto in due metà da pubblicare affiancate su X, per un effetto panoramico. Elaborazione interamente locale.">
+  <title>BiaSplit — Dittici panoramici e mosaici per X</title>
+  <meta name="description" content="Divide una foto in due metà da pubblicare affiancate su X (effetto panoramico) o la ricompone come mosaico di tessere dai bordi logori. Elaborazione interamente locale.">
   <meta name="author" content="B. Raucci">
   <meta name="theme-color" content="#0a0e13">
   <meta name="color-scheme" content="dark">
@@ -28,13 +28,18 @@
       <img class="logo" src="icons/icon.svg" alt="" width="40" height="40">
       <div>
         <h1>Bia<span>Split</span></h1>
-        <p class="sub">Panoramiche in due metà per X</p>
+        <p class="sub">Dittici panoramici e mosaici per X</p>
       </div>
     </div>
     <button type="button" class="ver mono" id="ver" title="Informazioni sul browser">v—</button>
   </header>
 
   <main>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Modulo">
+      <button type="button" role="tab" data-mod="split" aria-selected="true">Dittico per X</button>
+      <button type="button" role="tab" data-mod="mosaic" aria-selected="false">Mosaico</button>
+    </nav>
+
     <section class="panel drop" id="drop">
       <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
       <label for="file" class="btn primary big" id="pickLabel">Scegli una foto</label>
@@ -129,6 +134,101 @@
           <button type="button" class="btn" id="dlBoth" disabled>↓ Scarica entrambe</button>
         </div>
         <p class="tip">Su X seleziona le immagini <b>in ordine</b>: prima la 1 (sinistra), poi la 2 (destra).</p>
+      </section>
+    </div>
+    <div id="mosaic" hidden>
+      <section class="panel">
+        <h2><span class="idx mono">01</span> Anteprima</h2>
+        <div class="stage"><canvas id="mzCanvas" aria-label="Anteprima del mosaico"></canvas><img id="mzImg" alt="Mosaico generato" hidden></div>
+        <p class="note mz-note" id="mzNote"></p>
+      </section>
+
+      <section class="panel">
+        <h2><span class="idx mono">02</span> Parametri</h2>
+        <div class="row">
+          <div class="field">
+            <label class="label" for="mzRows">Righe</label>
+            <select id="mzRows"></select>
+          </div>
+          <div class="field">
+            <label class="label" for="mzCols">Colonne</label>
+            <select id="mzCols"></select>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="mzGap">Fuga tra le tessere <output class="mono" id="mzGapOut" for="mzGap"></output></label>
+          <input type="range" id="mzGap" min="0" max="8" step="0.1">
+        </div>
+        <div class="field">
+          <label class="label" for="mzMargin">Margine del foglio <output class="mono" id="mzMarginOut" for="mzMargin"></output></label>
+          <input type="range" id="mzMargin" min="0" max="10" step="0.5">
+        </div>
+        <div class="field">
+          <label class="label" for="mzWear">Usura dei bordi <output class="mono" id="mzWearOut" for="mzWear"></output></label>
+          <input type="range" id="mzWear" min="0" max="100" step="1">
+        </div>
+        <div class="field">
+          <label class="label" for="mzJitter">Irregolarità del taglio <output class="mono" id="mzJitterOut" for="mzJitter"></output></label>
+          <input type="range" id="mzJitter" min="0" max="100" step="1">
+        </div>
+        <div class="field">
+          <label class="label" for="mzShadow">Ombra <output class="mono" id="mzShadowOut" for="mzShadow"></output></label>
+          <input type="range" id="mzShadow" min="0" max="100" step="1">
+        </div>
+        <div class="field">
+          <label class="label" for="mzGloss">Riflessi di resina <output class="mono" id="mzGlossOut" for="mzGloss"></output></label>
+          <input type="range" id="mzGloss" min="0" max="100" step="1">
+        </div>
+        <div class="field">
+          <label class="label" for="mzTone">Variazione tonale fra le tessere <output class="mono" id="mzToneOut" for="mzTone"></output></label>
+          <input type="range" id="mzTone" min="0" max="100" step="1">
+        </div>
+        <div class="field">
+          <span class="label">Foglio di fondo</span>
+          <div class="seg" id="mzBg" role="group" aria-label="Foglio di fondo">
+            <button type="button" data-v="avorio" aria-pressed="true">Avorio</button>
+            <button type="button" data-v="bianco" aria-pressed="false">Bianco</button>
+            <button type="button" data-v="grigio" aria-pressed="false">Grigio</button>
+            <button type="button" data-v="nero" aria-pressed="false">Nero</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label">Variante casuale <output class="mono" id="mzSeed"></output></span>
+          <button type="button" class="btn" id="mzReseed">⟳ Rimescola bordi e rotazioni</button>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label class="label" for="mzMaxSide">Lato lungo massimo</label>
+            <select id="mzMaxSide">
+              <option value="4096">4096 px · limite X</option>
+              <option value="3072">3072 px</option>
+              <option value="2048">2048 px</option>
+              <option value="1600">1600 px</option>
+            </select>
+          </div>
+          <div class="field">
+            <span class="label">Tipo di file</span>
+            <div class="seg" id="mzFmt" role="group" aria-label="Tipo di file">
+              <button type="button" data-v="jpeg" aria-pressed="true">JPEG</button>
+              <button type="button" data-v="png" aria-pressed="false">PNG</button>
+            </div>
+          </div>
+        </div>
+        <div class="field" id="mzQField">
+          <label class="label" for="mzQ">Qualità JPEG <output class="mono" id="mzQOut" for="mzQ">92</output></label>
+          <input type="range" id="mzQ" min="70" max="100" step="1" value="92">
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="idx mono">03</span> Uscita</h2>
+        <p class="outline mono" id="mzInfo">—</p>
+        <p class="note press" id="mzPress" hidden>Puoi anche <b>tenere premuta</b> l'anteprima e scegliere <b>Salva in Foto</b>: funziona in qualunque browser.</p>
+        <p class="warn" id="mzWarn" hidden></p>
+        <div class="actions">
+          <button type="button" class="btn primary big" id="mzShare" hidden disabled>Salva in Foto / Condividi</button>
+          <button type="button" class="btn wide" id="mzDl" disabled>↓ Scarica il mosaico</button>
+        </div>
       </section>
     </div>
   </main>

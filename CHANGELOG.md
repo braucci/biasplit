@@ -2,6 +2,18 @@
 
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento semantico.
 
+## [1.2.0] — 2026-11-29
+
+### Aggiunto
+- Modulo **Mosaico**: la foto viene ricomposta come griglia di tessere (da 1×1 a 6×6) stampate separatamente, con fuga, bordi logori, ritaglio imperfetto, ombra, riflessi di resina e variazione tonale; foglio di fondo avorio, bianco, grigio o nero.
+- Variante casuale con seme: «Rimescola» cambia bordi e rotazioni; la variante resta memorizzata.
+- Garanzia geometrica di non sovrapposizione delle tessere (fattore κ), segnalata nell'anteprima quando la fuga limita la rotazione.
+- Schede per scegliere il modulo; la scelta e i parametri restano memorizzati.
+- Test del motore del mosaico (`test/mosaic.test.mjs`).
+
+### Modificato
+- Servizi comuni (ambiente, messaggi, condivisione, scaricamento) spostati in `js/ui.js`.
+
 ## [1.1.0] — 2026-11-28
 
 ### Corretto

@@ -4,7 +4,7 @@
  * Ad ogni rilascio aggiornare CACHE insieme a VERSION in js/core.js.
  * © 2026 B. Raucci — MIT */
 
-const CACHE = 'biasplit-v1.1.0';
+const CACHE = 'biasplit-v1.2.0';
 const SHELL = [
   './',
   './index.html',
@@ -12,6 +12,10 @@ const SHELL = [
   './js/core.js',
   './js/render.js',
   './js/app.js',
+  './js/ui.js',
+  './js/mosaic.js',
+  './js/mosaic-render.js',
+  './js/mosaic-ui.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

@@ -1,6 +1,9 @@
 # BiaSplit
 
-**Panoramiche in due metà per X.** Si carica una foto e la si divide in due metà da pubblicare affiancate su X: le due immagini, accostate dall'impaginazione del post, ricompongono un'unica veduta panoramica.
+**Dittici panoramici e mosaici per X.** Da una sola foto, due moduli:
+
+- **Dittico per X** — la foto viene divisa in due metà da pubblicare affiancate su X: accostate dall'impaginazione del post, ricompongono un'unica veduta panoramica.
+- **Mosaico** — la foto viene ricomposta come una griglia di tessere (3×3 o a scelta) stampate separatamente e accostate, con bordi logori, ritagli imperfetti, ombra e riflessi di resina.
 
 ▶ **App:** https://braucci.github.io/biasplit/
 
@@ -12,6 +15,8 @@ L'elaborazione avviene interamente nel browser: la foto non viene caricata su al
 2. Se serve, imposta il **formato del panorama** e la **compensazione della fessura** (vedi sotto).
 3. Tocca **Salva in Foto / Condividi**: su iPhone e iPad il foglio di condivisione offre *Salva 2 immagini*. In alternativa usa i pulsanti di scaricamento, oppure tieni premuta ciascuna immagine nella sezione *Uscita* e scegli *Salva in Foto* (funziona in qualunque browser, Chrome compreso).
 4. Su X allega le immagini **in ordine**: prima la `_1_sx`, poi la `_2_dx`.
+
+**Mosaico.** Scegli righe e colonne, poi regola fuga, usura dei bordi, irregolarità del taglio, ombra, riflessi e variazione tonale; «Rimescola» genera una nuova variante di bordi e rotazioni. Il risultato è un'unica immagine da salvare o condividere.
 
 **Compensazione della fessura.** X separa le due immagini con una sottile fessura (≈ 2 % della larghezza di una metà nell'app per iPad). Con 0 % si ottengono le metà esatte; con un valore pari alla fessura viene eliminata al centro una fascia equivalente, come fa il montante di un parabrezza: le linee che attraversano il taglio restano allineate.
 
