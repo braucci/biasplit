@@ -1,6 +1,6 @@
 # BiaSplit — documentazione tecnica
 
-Versione 1.2.1 · © 2026 B. Raucci · Licenza MIT
+Versione 1.3.0 · © 2026 B. Raucci · Licenza MIT
 
 ## 1. Obiettivo
 
@@ -69,6 +69,12 @@ $$h = \frac{w}{2+\rho}, \qquad w_s = w - 2h .$$
 
 Nel codice $h = \lfloor w/(2+\rho) \rfloor$ e la fascia assorbe il resto intero, così che $2h + w_s = w$ esattamente.
 
+**Generalizzazione a $n$ parti (trittico, quattro parti).** Il ragionamento si applica a ogni coppia di immagini consecutive: la parte $k$-esima ($k = 0,\dots,n-1$) deve iniziare a $x_k = k\,h(1+\rho)$, cioè fra due parti consecutive va eliminata una fascia $\rho h$. Dal vincolo $w = n\,h + (n-1)\,\rho h$:
+
+$$h = \frac{w}{n + (n-1)\,\rho}.$$
+
+Con aritmetica intera $h = \lfloor w/(n+(n-1)\rho) \rfloor$; il resto $r = w - n h$ si ripartisce fra le $n-1$ fasce come $\lfloor r(k+1)/(n-1) \rfloor - \lfloor r k/(n-1) \rfloor$, che sommano esattamente a $r$ e differiscono di al più 1 px. Esempio: trittico da una foto larga 4032 px con $\rho = 2\,\%$ → $h = \lfloor 4032/3{,}04 \rfloor = 1326$ px, fasce di 27 px ciascuna.
+
 **Senza compensazione** ($x_R = h$) la metà destra risulta traslata a schermo di $s$: una retta inclinata di $\theta$ sull'orizzontale prosegue parallela a sé stessa ma spostata di $s \sin\theta$ in direzione normale. È la differenza tra guardare il paesaggio attraverso un parabrezza con montante centrale (una striscia è nascosta, la geometria resta coerente) e "allargare" il paesaggio inserendo una striscia vuota.
 
 **Esempio numerico.** Nello screenshot di X per iPad usato come riferimento ogni immagine è larga 421 px e la fessura 8 px: $\rho = 8/421 \approx 1{,}9\,\%$. Per una foto larga 1086 px: $h = \lfloor 1086/2{,}019 \rfloor = 537$ px, $w_s = 1086 - 2 \cdot 537 = 12$ px. Con $\rho = 0$ si ottengono invece le metà esatte $543 \times 1448$.
@@ -108,7 +114,7 @@ L'esportazione avviene da un canvas sRGB. I metadati EXIF non vengono copiati: i
 - **Pressione prolungata**: le due uscite sono mostrate a piena risoluzione; su iOS la sorgente delle immagini è un `data:` URL, così *Salva in Foto* funziona in qualunque browser. È il percorso più robusto quando la condivisione di file non è disponibile.
 - **Diagnostica**: toccando il numero di versione compare un riepilogo (browser, condivisione di file sì/no, modalità di scaricamento), utile per segnalare un malfunzionamento.
 
-Nomi dei file: `<nome>_1_sx.<ext>` e `<nome>_2_dx.<ext>`, con il nome ripulito da spazi, accenti e simboli.
+Nomi dei file, nell'ordine di pubblicazione: `<nome>_1_sx`, `<nome>_2_dx` (dittico); `_1_sx`, `_2_centro`, `_3_dx` (trittico); `_1_sx`, `_2_centro-sx`, `_3_centro-dx`, `_4_dx` (quattro parti); il nome è ripulito da spazi, accenti e simboli.
 
 ## 8. PWA e funzionamento offline
 
@@ -126,8 +132,8 @@ Esito del banco di prova dopo un rilascio: con il vecchio service worker la vers
 
 ## 9. Verifica
 
-- `npm test`: 24 test (3 di coerenza del rilascio, § 8). Per il dittico, 11 test del motore, tra cui il caso reale $1086 \times 1448 \to 2 \times (543 \times 1448)$, la relazione $w_s \approx \rho h$, i limiti d'uscita e un test di proprietà su 20 000 configurazioni casuali (dimensioni, formato, posizione, $\rho$, lato lungo) che verifica gli invarianti: metà congruenti e contigue alla fascia, ritaglio interno all'immagine, nessun ingrandimento, area entro il limite iOS, rapporto d'aspetto conservato entro l'arrotondamento.
-- `test/pixel-check.html` (da aprire tramite server locale): esegue la pipeline reale su un'immagine sintetica $1001 \times 777$ e confronta le uscite PNG con la sorgente. Nei casi senza riduzione (metà esatte, $\rho = 3\,\%$, ritaglio 16:9 con $\rho = 2\,\%$, ritaglio 3:4) richiede zero differenze su tutti i canali; verifica inoltre la riduzione a 300 px (conservazione del colore medio) e l'esportazione JPEG (PSNR > 30 dB).
+- `npm test`: 27 test (3 di coerenza del rilascio, § 8). Per il panorama, 14 test del motore, tra cui il caso reale $1086 \times 1448 \to 2 \times (543 \times 1448)$, il trittico $1086 \times 1448 \to 3 \times (362 \times 1448)$, la ripartizione uniforme delle fasce con 4 parti, la relazione $w_s \approx \rho h$, i limiti d'uscita e un test di proprietà su 20 000 configurazioni casuali (dimensioni, formato, posizione, $\rho$, lato lungo) (con 2, 3 o 4 parti) che verifica gli invarianti: parti congruenti e contigue alle fasce, fasce uniformi, ritaglio interno all'immagine, nessun ingrandimento, area entro il limite iOS, rapporto d'aspetto conservato entro l'arrotondamento.
+- `test/pixel-check.html` (da aprire tramite server locale): esegue la pipeline reale su un'immagine sintetica $1001 \times 777$ e confronta le uscite PNG con la sorgente. Nei casi senza riduzione (metà esatte, $\rho = 3\,\%$, ritaglio 16:9 con $\rho = 2\,\%$, ritaglio 3:4, trittico con e senza fessura, quattro parti con $\rho = 4\,\%$) richiede zero differenze su tutti i canali; verifica inoltre la riduzione a 300 px (conservazione del colore medio) e l'esportazione JPEG (PSNR > 30 dB).
 
 ## 10. Compatibilità
 
@@ -142,7 +148,7 @@ Dove la condivisione di file non è disponibile il pulsante relativo non compare
 
 ## 11. Note sull'impaginazione di X
 
-L'impaginazione dipende dal client: nell'app per iPad le due metà sono mostrate per intero, alla loro proporzione; altri client possono ritagliarle. Per un risultato più prevedibile si può usare il formato 7:4, che dà metà 7:8, proporzione comunemente indicata per le coppie di immagini su X.
+L'impaginazione dipende dal client: nell'app per iPad le immagini sono mostrate per intero e affiancate, alla loro proporzione; i client con la griglia classica le ritagliano (due affiancate a 7:8; tre come una grande e due piccole; quattro in una griglia 2×2). Con la griglia classica l'effetto panoramico si ricompone solo con due immagini: per questo l'app segnala il caso quando se ne scelgono 3 o 4. Per un risultato più prevedibile si può usare il formato 7:4, che dà metà 7:8, proporzione comunemente indicata per le coppie di immagini su X.
 
 ## 12. Modulo Mosaico
 

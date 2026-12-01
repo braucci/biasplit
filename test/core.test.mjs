@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cropRect, splitRects, outputSize, downscaleSteps, outputNames, formatBytes,
-  plan, checkInvariants, ASPECTS, X_MAX_SIDE, IOS_CANVAS_MAX_AREA,
+  cropRect, splitRects, splitParts, outputSize, downscaleSteps, outputNames, formatBytes,
+  plan, checkInvariants, ASPECTS, X_MAX_SIDE, IOS_CANVAS_MAX_AREA, PART_LABELS,
 } from '../js/core.js';
 
 // Generatore pseudo-casuale riproducibile (mulberry32)
@@ -22,6 +22,31 @@ test('caso reale: 1086×1448, metà esatte 543×1448', () => {
   assert.deepEqual(p.right, { x: 543, y: 0, w: 543, h: 1448 });
   assert.equal(p.strip, 0);
   assert.equal(p.out.scale, 1);
+});
+
+test('trittico: 1086×1448 → tre parti 362×1448 contigue', () => {
+  const p = plan(1086, 1448, { n: 3 });
+  assert.equal(p.n, 3);
+  assert.deepEqual(p.parts.map((r) => r.x), [0, 362, 724]);
+  assert.ok(p.parts.every((r) => r.w === 362 && r.h === 1448));
+  assert.deepEqual(p.strips, [0, 0]);
+});
+
+test('trittico con fessura 2 %: h = w/(3 + 2ρ), fasce ≈ ρh e uniformi', () => {
+  const crop = { x: 0, y: 0, w: 4032, h: 3024 };
+  const rho = 0.02;
+  const { parts, strips } = splitParts(crop, 3, rho);
+  assert.equal(parts[0].w, Math.floor(4032 / (3 + 2 * rho)));
+  for (const s of strips) assert.ok(Math.abs(s - rho * parts[0].w) <= 1.5, `fascia ${s}`);
+  assert.equal(3 * parts[0].w + strips[0] + strips[1], crop.w);
+});
+
+test('quattro parti: resto intero distribuito con differenze ≤ 1 px', () => {
+  const { parts, strips } = splitParts({ x: 10, y: 0, w: 1003, h: 50 }, 4, 0);
+  assert.equal(parts[0].w, 250);
+  assert.equal(strips.reduce((a, b) => a + b), 3);
+  assert.ok(Math.max(...strips) - Math.min(...strips) <= 1);
+  assert.equal(parts[3].x + parts[3].w, 1013);
 });
 
 test('larghezza dispari senza fessura: si perde al più una colonna', () => {
@@ -80,6 +105,9 @@ test('nomi dei file', () => {
   assert.deepEqual(outputNames('IMG_0739 VSCO.jpeg', 'jpg'), ['IMG_0739_VSCO_1_sx.jpg', 'IMG_0739_VSCO_2_dx.jpg']);
   assert.deepEqual(outputNames('', 'png'), ['panorama_1_sx.png', 'panorama_2_dx.png']);
   assert.deepEqual(outputNames('Caffè à Napoli.png', 'png'), ['Caffe_a_Napoli_1_sx.png', 'Caffe_a_Napoli_2_dx.png']);
+  assert.deepEqual(outputNames('civita.jpg', 'jpg', 3), ['civita_1_sx.jpg', 'civita_2_centro.jpg', 'civita_3_dx.jpg']);
+  assert.deepEqual(outputNames('a', 'jpg', 4), ['a_1_sx.jpg', 'a_2_centro-sx.jpg', 'a_3_centro-dx.jpg', 'a_4_dx.jpg']);
+  for (const n of [2, 3, 4]) assert.equal(PART_LABELS[n].length, n);
 });
 
 test('formato pesi', () => {
@@ -88,7 +116,7 @@ test('formato pesi', () => {
   assert.equal(formatBytes(5 * 1024 * 1024), '5,00 MB');
 });
 
-test('proprietà: 20 000 configurazioni casuali rispettano gli invarianti', () => {
+test('proprietà: 20 000 configurazioni casuali (2–4 parti) rispettano gli invarianti', () => {
   const r = rng(20261128);
   const ratios = Object.values(ASPECTS);
   for (let i = 0; i < 20000; i++) {
@@ -98,7 +126,9 @@ test('proprietà: 20 000 configurazioni casuali rispettano gli invarianti', () =
     const t = r();
     const rho = r() * 0.06;
     const maxSide = [4096, 3072, 2048, 1600][Math.floor(r() * 4)];
-    const p = plan(W, H, { ratio, t, rho, maxSide });
+    const n = 2 + Math.floor(r() * 3);
+    const p = plan(W, H, { ratio, t, rho, maxSide, n });
+    assert.equal(p.parts.length, n);
     assert.ok(checkInvariants(p));
     assert.ok(Math.max(p.out.w, p.out.h) <= maxSide);
     // il rapporto d'aspetto della metà è conservato entro l'arrotondamento

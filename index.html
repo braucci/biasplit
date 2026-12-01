@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>BiaSplit — Dittici panoramici e mosaici per X</title>
-  <meta name="description" content="Divide una foto in due metà da pubblicare affiancate su X (effetto panoramico) o la ricompone come mosaico di tessere dai bordi logori. Elaborazione interamente locale.">
+  <title>BiaSplit — Dittici, trittici e mosaici per X</title>
+  <meta name="description" content="Divide una foto in due, tre o quattro parti da pubblicare affiancate su X (effetto panoramico) o la ricompone come mosaico di tessere dai bordi logori. Elaborazione interamente locale.">
   <meta name="author" content="B. Raucci">
   <meta name="theme-color" content="#0a0e13">
   <meta name="color-scheme" content="dark">
@@ -22,21 +22,21 @@
   <!-- La versione negli indirizzi impedisce al browser di riusare stili e script
        di un rilascio precedente (GitHub Pages li dichiara validi per 10 minuti).
        Aggiornare con: npm run bump -- <versione> -->
-  <link rel="stylesheet" href="css/style.css?v=1.2.1">
+  <link rel="stylesheet" href="css/style.css?v=1.3.0">
   <script type="importmap">
   {
     "imports": {
-      "./js/core.js": "./js/core.js?v=1.2.1",
-      "./js/render.js": "./js/render.js?v=1.2.1",
-      "./js/app.js": "./js/app.js?v=1.2.1",
-      "./js/ui.js": "./js/ui.js?v=1.2.1",
-      "./js/mosaic.js": "./js/mosaic.js?v=1.2.1",
-      "./js/mosaic-render.js": "./js/mosaic-render.js?v=1.2.1",
-      "./js/mosaic-ui.js": "./js/mosaic-ui.js?v=1.2.1"
+      "./js/core.js": "./js/core.js?v=1.3.0",
+      "./js/render.js": "./js/render.js?v=1.3.0",
+      "./js/app.js": "./js/app.js?v=1.3.0",
+      "./js/ui.js": "./js/ui.js?v=1.3.0",
+      "./js/mosaic.js": "./js/mosaic.js?v=1.3.0",
+      "./js/mosaic-render.js": "./js/mosaic-render.js?v=1.3.0",
+      "./js/mosaic-ui.js": "./js/mosaic-ui.js?v=1.3.0"
     }
   }
   </script>
-  <script type="module" src="js/app.js?v=1.2.1"></script>
+  <script type="module" src="js/app.js?v=1.3.0"></script>
 </head>
 <body>
   <header class="top">
@@ -44,7 +44,7 @@
       <img class="logo" src="icons/icon.svg" alt="" width="40" height="40">
       <div>
         <h1>Bia<span>Split</span></h1>
-        <p class="sub">Dittici panoramici e mosaici per X</p>
+        <p class="sub">Dittici, trittici e mosaici per X</p>
       </div>
     </div>
     <button type="button" class="ver mono" id="ver" title="Informazioni sul browser">v—</button>
@@ -52,7 +52,7 @@
 
   <main>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Modulo">
-      <button type="button" role="tab" data-mod="split" aria-selected="true">Dittico per X</button>
+      <button type="button" role="tab" data-mod="split" aria-selected="true">Panorama per X</button>
       <button type="button" role="tab" data-mod="mosaic" aria-selected="false">Mosaico</button>
     </nav>
 
@@ -78,6 +78,15 @@
         <h2><span class="idx mono">02</span> Parametri</h2>
 
         <div class="field">
+          <span class="label">Numero di immagini</span>
+          <div class="seg" id="parts" role="group" aria-label="Numero di immagini">
+            <button type="button" data-v="2" aria-pressed="true">2 · dittico</button>
+            <button type="button" data-v="3" aria-pressed="false">3 · trittico</button>
+            <button type="button" data-v="4" aria-pressed="false">4</button>
+          </div>
+        </div>
+
+        <div class="field">
           <span class="label">Formato del panorama</span>
           <div class="chips" id="aspects" role="radiogroup" aria-label="Formato del panorama"></div>
         </div>
@@ -90,7 +99,7 @@
         <div class="field">
           <label class="label" for="rho">Compensazione fessura <output class="mono" id="rhoOut" for="rho">0,0 %</output></label>
           <input type="range" id="rho" min="0" max="6" step="0.1" value="0">
-          <p class="note">Elimina al centro una fascia larga quanto la fessura che X lascia tra le due immagini (in % della larghezza di una metà): le linee che attraversano il taglio restano allineate. 0 % = metà esatte.</p>
+          <p class="note">Elimina fra due immagini consecutive una fascia larga quanto la fessura che X lascia fra loro (in % della larghezza di un'immagine): le linee che attraversano i tagli restano allineate. 0 % = parti esatte.</p>
         </div>
 
         <div class="row">
@@ -121,35 +130,23 @@
       <section class="panel">
         <h2><span class="idx mono">03</span> Anteprima su X</h2>
         <div class="xpost">
-          <div class="xgrid" id="xgrid">
-            <canvas id="pvL" aria-label="Metà sinistra"></canvas>
-            <canvas id="pvR" aria-label="Metà destra"></canvas>
-          </div>
+          <div class="xgrid" id="xgrid"></div>
         </div>
-        <p class="note">Fessura simulata ≈ 2 % della larghezza di una metà, come su X per iPad.</p>
+        <p class="note">Immagini affiancate con fessura ≈ 2 % della larghezza di ciascuna, come nell'app di X per iPad.</p>
+        <p class="note" id="gridNote" hidden>Nei client che usano ancora la griglia classica, tre immagini compaiono come una grande e due piccole e quattro in una griglia 2×2, ritagliate: l'effetto panoramico lì non si ricompone.</p>
       </section>
 
       <section class="panel">
         <h2><span class="idx mono">04</span> Uscita</h2>
-        <div class="outgrid">
-          <figure>
-            <div class="thumb"><img id="img1" alt="Metà 1, sinistra"></div>
-            <figcaption class="mono"><b>1 · sinistra</b><span id="o1">—</span></figcaption>
-          </figure>
-          <figure>
-            <div class="thumb"><img id="img2" alt="Metà 2, destra"></div>
-            <figcaption class="mono"><b>2 · destra</b><span id="o2">—</span></figcaption>
-          </figure>
-        </div>
+        <div class="outgrid" id="outgrid"></div>
         <p class="note press" id="pressHint" hidden>Puoi anche <b>tenere premuta</b> ciascuna immagine e scegliere <b>Salva in Foto</b>: funziona in qualunque browser, anche dove i pulsanti non sono supportati.</p>
         <p class="warn" id="warn" hidden></p>
         <div class="actions">
           <button type="button" class="btn primary big" id="share" hidden disabled>Salva in Foto / Condividi</button>
-          <button type="button" class="btn" id="dl1" disabled>↓ 1 · sinistra</button>
-          <button type="button" class="btn" id="dl2" disabled>↓ 2 · destra</button>
-          <button type="button" class="btn" id="dlBoth" disabled>↓ Scarica entrambe</button>
         </div>
-        <p class="tip">Su X seleziona le immagini <b>in ordine</b>: prima la 1 (sinistra), poi la 2 (destra).</p>
+        <div class="actions" id="dlParts"></div>
+        <div class="actions"><button type="button" class="btn wide" id="dlAll" disabled>↓ Scarica tutte</button></div>
+        <p class="tip" id="tip"></p>
       </section>
     </div>
     <div id="mosaic" hidden>

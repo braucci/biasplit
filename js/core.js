@@ -9,7 +9,7 @@
  * © 2026 B. Raucci — Licenza MIT
  */
 
-export const VERSION = '1.2.1';
+export const VERSION = '1.3.0';
 
 /** Lato lungo massimo accettato da X prima del ricampionamento lato server. */
 export const X_MAX_SIDE = 4096;
@@ -63,28 +63,57 @@ export function cropRect(W, H, ratio, t = 0.5) {
   return { x: 0, y: Math.round((H - h) * t), w: W, h, axis: h < H ? 'y' : null };
 }
 
+/** Numero massimo di immagini in un post di X. */
+export const MAX_PARTS = 4;
+
+/** Etichette di posizione delle parti, per numero di parti. */
+export const PART_LABELS = Object.freeze({
+  2: ['sinistra', 'destra'],
+  3: ['sinistra', 'centro', 'destra'],
+  4: ['sinistra', 'centro-sinistra', 'centro-destra', 'destra'],
+});
+
 /**
- * Divide il ritaglio in due metà congruenti, eliminando al centro una
- * fascia che compensa la fessura con cui X separa le due immagini.
+ * Divide il ritaglio in n parti congruenti, eliminando fra due parti
+ * consecutive una fascia che compensa la fessura con cui X separa le immagini.
  *
  * Detto c la larghezza a schermo di ciascuna immagine e s la fessura,
- * ρ = s/c. Affinché una retta che attraversa la fessura resti allineata,
- * la fascia nascosta deve valere, in pixel immagine, w_s = ρ·h, dove h
- * è la larghezza di una metà. Dal vincolo w = 2h + w_s segue
+ * ρ = s/c. Affinché una retta che attraversa le fessure resti allineata,
+ * ogni fascia nascosta deve valere, in pixel immagine, ρ·h, dove h è la
+ * larghezza di una parte. Dal vincolo w = n·h + (n−1)·ρ·h segue
  *
- *        h = w / (2 + ρ),      w_s = w − 2h.
+ *        h = w / (n + (n−1)·ρ),
+ *
+ * e le n−1 fasce si spartiscono il resto intero w − n·h nel modo più
+ * uniforme possibile (differenze di al più 1 px).
  *
  * @param {{x:number,y:number,w:number,h:number}} crop
- * @param {number} [rho=0]  rapporto fessura/metà (es. 0.027 = 2,7 %)
+ * @param {number} [n=2]    numero di parti (2–4)
+ * @param {number} [rho=0]  rapporto fessura/parte (es. 0.02 = 2 %)
  */
-export function splitRects(crop, rho = 0) {
+export function splitParts(crop, n = 2, rho = 0) {
+  n = clamp(Math.round(Number.isFinite(n) ? n : 2), 2, MAX_PARTS);
   rho = clamp(Number.isFinite(rho) ? rho : 0, 0, 0.5);
-  const half = Math.floor(crop.w / (2 + rho));
-  if (half < 1) throw new RangeError('Immagine troppo stretta per essere divisa');
-  const strip = crop.w - 2 * half;
-  const left = { x: crop.x, y: crop.y, w: half, h: crop.h };
-  const right = { x: crop.x + crop.w - half, y: crop.y, w: half, h: crop.h };
-  return { left, right, strip };
+  const w = Math.floor(crop.w / (n + (n - 1) * rho));
+  if (w < 1) throw new RangeError('Immagine troppo stretta per essere divisa');
+  const total = crop.w - n * w;
+  const strips = [];
+  for (let k = 0; k < n - 1; k++) {
+    strips.push(Math.floor((total * (k + 1)) / (n - 1)) - Math.floor((total * k) / (n - 1)));
+  }
+  const parts = [];
+  let x = crop.x;
+  for (let k = 0; k < n; k++) {
+    parts.push({ x, y: crop.y, w, h: crop.h });
+    x += w + (strips[k] || 0);
+  }
+  return { parts, strips };
+}
+
+/** Caso n = 2 (compatibilità): metà sinistra, metà destra, fascia centrale. */
+export function splitRects(crop, rho = 0) {
+  const { parts, strips } = splitParts(crop, 2, rho);
+  return { left: parts[0], right: parts[1], strip: strips[0] };
 }
 
 /**
@@ -114,15 +143,20 @@ export function downscaleSteps(srcW, srcH, dstW, dstH, maxArea = IOS_CANVAS_MAX_
   return steps;
 }
 
-/** Nomi dei file d'uscita: `<base>_1_sx.<ext>`, `<base>_2_dx.<ext>`. */
-export function outputNames(originalName, ext) {
+/**
+ * Nomi dei file d'uscita, nell'ordine di pubblicazione:
+ * n = 2 → `<base>_1_sx`, `<base>_2_dx`;  n = 3 → `_1_sx`, `_2_centro`, `_3_dx`;
+ * n = 4 → `_1_sx`, `_2_centro-sx`, `_3_centro-dx`, `_4_dx`.
+ */
+export function outputNames(originalName, ext, n = 2) {
   const base = String(originalName || '')
     .replace(/\.[^.]*$/, '')
     .normalize('NFKD').replace(/[̀-ͯ]/g, '')
     .replace(/[^\w-]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 60) || 'panorama';
-  return [`${base}_1_sx.${ext}`, `${base}_2_dx.${ext}`];
+  const short = { sinistra: 'sx', destra: 'dx', centro: 'centro', 'centro-sinistra': 'centro-sx', 'centro-destra': 'centro-dx' };
+  return PART_LABELS[clamp(n, 2, MAX_PARTS)].map((l, i) => `${base}_${i + 1}_${short[l]}.${ext}`);
 }
 
 /** Formattazione del peso di un file (multipli binari, virgola decimale). */
@@ -139,24 +173,37 @@ export function formatBytes(n) {
  * Pianifica l'intera operazione: ritaglio, divisione, dimensioni d'uscita.
  * Verifica gli invarianti geometrici e lancia un errore se uno è violato.
  */
-export function plan(W, H, { ratio = null, t = 0.5, rho = 0, maxSide = X_MAX_SIDE } = {}) {
+export function plan(W, H, { ratio = null, t = 0.5, rho = 0, maxSide = X_MAX_SIDE, n = 2 } = {}) {
   const crop = cropRect(W, H, ratio, t);
-  const { left, right, strip } = splitRects(crop, rho);
-  const out = outputSize(left.w, left.h, maxSide);
-  const p = { W, H, crop, left, right, strip, out };
+  const { parts, strips } = splitParts(crop, n, rho);
+  const out = outputSize(parts[0].w, parts[0].h, maxSide);
+  const p = {
+    W, H, crop, parts, strips, out, n: parts.length,
+    // compatibilità con il caso a due metà
+    left: parts[0], right: parts[parts.length - 1], strip: strips.reduce((a, b) => a + b, 0),
+  };
   checkInvariants(p);
   return p;
 }
 
 /** Invarianti geometrici (asserzioni incorporate nel motore). */
-export function checkInvariants({ W, H, crop, left, right, strip, out }) {
+export function checkInvariants({ W, H, crop, parts, strips, out }) {
   const fail = (msg) => { throw new Error(`Invariante violato: ${msg}`); };
   if (crop.x < 0 || crop.y < 0 || crop.x + crop.w > W || crop.y + crop.h > H) fail('ritaglio fuori immagine');
-  if (left.w !== right.w || left.h !== right.h) fail('metà non congruenti');
-  if (left.x + left.w + strip !== right.x) fail('metà non contigue alla fascia centrale');
-  if (right.x + right.w !== crop.x + crop.w) fail('metà destra non allineata al bordo');
-  if (strip < 0) fail('fascia centrale negativa');
-  if (out.w > left.w || out.h > left.h) fail('ingrandimento non ammesso');
+  if (parts.length !== strips.length + 1) fail('numero di fasce incoerente');
+  if (parts[0].x !== crop.x) fail('prima parte non allineata al bordo');
+  for (let k = 0; k < parts.length; k++) {
+    const a = parts[k];
+    if (a.w !== parts[0].w || a.h !== parts[0].h || a.y !== crop.y) fail('parti non congruenti');
+    if (k < strips.length) {
+      if (strips[k] < 0) fail('fascia negativa');
+      if (a.x + a.w + strips[k] !== parts[k + 1].x) fail('parti non contigue alle fasce');
+    }
+  }
+  const last = parts[parts.length - 1];
+  if (last.x + last.w !== crop.x + crop.w) fail('ultima parte non allineata al bordo');
+  if (Math.max(...strips) - Math.min(...strips) > 1) fail('fasce non uniformi');
+  if (out.w > parts[0].w || out.h > parts[0].h) fail('ingrandimento non ammesso');
   if (out.w * out.h > IOS_CANVAS_MAX_AREA) fail('area canvas oltre il limite iOS');
   return true;
 }

@@ -20,7 +20,7 @@ Va aperto tramite un server locale, ad es. <code>npx serve .</code> oppure <code
 <p id="sum"></p>
 <script type="module">
 import { plan, VERSION } from '../js/core.js';
-import { loadImage, renderHalves, makeCanvas, canvasToBlob } from '../js/render.js';
+import { loadImage, renderParts, makeCanvas, canvasToBlob } from '../js/render.js';
 
 const W = 1001, H = 777;           // dimensioni dispari di proposito
 const rows = document.getElementById('rows');
@@ -91,21 +91,24 @@ async function run() {
     ['Compensazione fessura ρ = 3 %', { rho: 0.03 }],
     ['Ritaglio 16:9, t = 0,25, ρ = 2 %', { ratio: 16 / 9, t: 0.25, rho: 0.02 }],
     ['Ritaglio 3:4, t = 1', { ratio: 3 / 4, t: 1 }],
+    ['Trittico, ρ = 0', { n: 3 }],
+    ['Trittico, ρ = 2 %, ritaglio 2:1', { n: 3, rho: 0.02, ratio: 2 }],
+    ['Quattro parti, ρ = 4 %', { n: 4, rho: 0.04 }],
   ];
   for (const [name, opt] of exact) {
     const p = plan(W, H, opt);
-    const blobs = await renderHalves(img, p, { type: 'image/png' });
-    const [L, R] = await Promise.all(blobs.map(pixels));
-    const dimsOk = L.width === p.out.w && L.height === p.out.h && R.width === p.out.w && R.height === p.out.h;
-    const cl = compareRegion(data, p.left, L), cr = compareRegion(data, p.right, R);
-    report(name, dimsOk && cl.diff === 0 && cr.diff === 0,
-      `${p.out.w}×${p.out.h}, fascia ${p.strip} px, canali diversi: ${cl.diff} + ${cr.diff}`);
+    const blobs = await renderParts(img, p, { type: 'image/png' });
+    const outs = await Promise.all(blobs.map(pixels));
+    const dimsOk = outs.length === p.parts.length && outs.every((o) => o.width === p.out.w && o.height === p.out.h);
+    const diffs = p.parts.map((r, i) => compareRegion(data, r, outs[i]).diff);
+    report(name, dimsOk && diffs.every((d) => d === 0),
+      `${p.parts.length} × ${p.out.w}×${p.out.h}, fasce [${p.strips.join(', ')}] px, canali diversi: ${diffs.join(' + ')}`);
   }
 
   // 5: riduzione con limite del lato lungo
   {
     const p = plan(W, H, { maxSide: 300 });
-    const blobs = await renderHalves(img, p, { type: 'image/png' });
+    const blobs = await renderParts(img, p, { type: 'image/png' });
     const [L, R] = await Promise.all(blobs.map(pixels));
     const mL = meanRGB(data, W, p.left), oL = meanRGB(L.data, L.width, { x: 0, y: 0, w: L.width, h: L.height });
     const mR = meanRGB(data, W, p.right), oR = meanRGB(R.data, R.width, { x: 0, y: 0, w: R.width, h: R.height });
@@ -117,7 +120,7 @@ async function run() {
   // 6: esportazione JPEG
   {
     const p = plan(W, H);
-    const blobs = await renderHalves(img, p, { type: 'image/jpeg', quality: 0.92 });
+    const blobs = await renderParts(img, p, { type: 'image/jpeg', quality: 0.92 });
     const [L, R] = await Promise.all(blobs.map(pixels));
     const cl = compareRegion(data, p.left, L), cr = compareRegion(data, p.right, R);
     const ok = blobs.every((b) => b.type === 'image/jpeg') && L.width === p.out.w && Math.min(cl.psnr, cr.psnr) > 30;

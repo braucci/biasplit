@@ -1,7 +1,7 @@
 {
   "name": "biasplit",
-  "version": "1.2.1",
-  "description": "Dittici panoramici e mosaici dai bordi logori per X, a partire da una foto. PWA statica, elaborazione locale.",
+  "version": "1.3.0",
+  "description": "Dittici, trittici e mosaici dai bordi logori per X, a partire da una foto. PWA statica, elaborazione locale.",
   "type": "module",
   "private": true,
   "author": "B. Raucci",

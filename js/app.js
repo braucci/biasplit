@@ -2,14 +2,14 @@
  * BiaSplit — interfaccia principale
  * ------------------------------------------------------------
  * Caricamento della foto (condiviso), schede dei moduli e modulo
- * «Dittico per X». Il modulo «Mosaico» è in mosaic-ui.js.
+ * «Panorama per X» (dittico, trittico, quattro parti). Il modulo «Mosaico» è in mosaic-ui.js.
  * Nessun dato lascia il dispositivo.
  *
  * © 2026 B. Raucci — Licenza MIT
  */
 
-import { VERSION, ASPECTS, X_MAX_BYTES, plan as makePlan, outputNames, formatBytes } from './core.js';
-import { loadImage, renderHalves, makePreview, releaseCanvas } from './render.js';
+import { VERSION, ASPECTS, X_MAX_BYTES, PART_LABELS, plan as makePlan, outputNames, formatBytes } from './core.js';
+import { loadImage, renderParts, makePreview, releaseCanvas } from './render.js';
 import { MOSAIC_DEFAULTS } from './mosaic.js';
 import { BACKGROUNDS } from './mosaic-render.js';
 import { createMosaicModule } from './mosaic-ui.js';
@@ -30,17 +30,20 @@ const el = {
   tabs: $('tabs'), drop: $('drop'), file: $('file'), pickLabel: $('pickLabel'), meta: $('meta'), work: $('work'),
   src: $('srcCanvas'), aspects: $('aspects'), posField: $('posField'), pos: $('pos'), posOut: $('posOut'),
   rho: $('rho'), rhoOut: $('rhoOut'), maxSide: $('maxSide'), fmt: $('fmt'), qField: $('qField'),
-  q: $('q'), qOut: $('qOut'), xgrid: $('xgrid'), pvL: $('pvL'), pvR: $('pvR'),
-  o1: $('o1'), o2: $('o2'), warn: $('warn'), share: $('share'), dl1: $('dl1'), dl2: $('dl2'),
-  dlBoth: $('dlBoth'), img1: $('img1'), img2: $('img2'), pressHint: $('pressHint'), ver: $('ver'),
+  q: $('q'), qOut: $('qOut'), xgrid: $('xgrid'), parts: $('parts'), gridNote: $('gridNote'),
+  outgrid: $('outgrid'), dlParts: $('dlParts'), dlAll: $('dlAll'), tip: $('tip'),
+  warn: $('warn'), share: $('share'), pressHint: $('pressHint'), ver: $('ver'),
 };
+
+/** Elementi creati per il numero di parti corrente (anteprime, miniature, pulsanti). */
+const slots = { n: 0, canvases: [], imgs: [], infos: [], buttons: [] };
 
 const state = {
   mod: 'split',
   name: '', img: null, imgUrl: null, W: 0, H: 0,
   preview: null, k: 1,
   settings: {
-    aspect: 'originale', t: 0.5, rho: 0, maxSide: 4096, fmt: 'jpeg', q: 92,
+    parts: 2, aspect: 'originale', t: 0.5, rho: 0, maxSide: 4096, fmt: 'jpeg', q: 92,
     mz: { ...MOSAIC_DEFAULTS, seed: 1 + Math.floor(Math.random() * 999999), bg: 'avorio', maxSide: 4096, fmt: 'jpeg', q: 92 },
   },
   plan: null, out: null, job: 0, timer: 0,
@@ -56,6 +59,7 @@ function loadSettings() {
     if (!s || typeof s !== 'object') return;
     const d = state.settings;
     if (s.mod === 'split' || s.mod === 'mosaic') state.mod = s.mod;
+    if ([2, 3, 4].includes(s.parts)) d.parts = s.parts;
     if (s.aspect in ASPECTS) d.aspect = s.aspect;
     d.rho = num(s.rho, 0, 6) ?? d.rho;
     if (MAX_SIDES.includes(s.maxSide)) d.maxSide = s.maxSide;
@@ -80,8 +84,8 @@ function loadSettings() {
 
 function saveSettings() {
   try {
-    const { aspect, rho, maxSide, fmt, q, mz } = state.settings;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ mod: state.mod, aspect, rho, maxSide, fmt, q, mz }));
+    const { parts, aspect, rho, maxSide, fmt, q, mz } = state.settings;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ mod: state.mod, parts, aspect, rho, maxSide, fmt, q, mz }));
   } catch { /* nessuna persistenza: non è un errore */ }
 }
 
@@ -105,7 +109,7 @@ function applyMode() {
   saveSettings();
 }
 
-/* ------------------------------------------------------------ controlli del dittico */
+/* ------------------------------------------------------------ controlli del panorama */
 
 function buildControls() {
   el.tabs.addEventListener('click', (e) => {
@@ -134,12 +138,20 @@ function buildControls() {
     syncControls();
     changed(false);
   });
+  el.parts.addEventListener('click', (e) => {
+    const v = Number(e.target.closest('button')?.dataset.v);
+    if (!v || v === state.settings.parts) return;
+    state.settings.parts = v;
+    syncControls();
+    changed();
+  });
 
   el.file.addEventListener('change', () => { if (el.file.files[0]) openFile(el.file.files[0]); el.file.value = ''; });
   el.share.addEventListener('click', () => state.out && shareFiles(state.out.files));
-  el.dl1.addEventListener('click', () => downloadOutput(state.out, 0));
-  el.dl2.addEventListener('click', () => downloadOutput(state.out, 1));
-  el.dlBoth.addEventListener('click', () => { downloadOutput(state.out, 0); setTimeout(() => downloadOutput(state.out, 1), 450); });
+  el.dlAll.addEventListener('click', () => {
+    const out = state.out;
+    out?.files.forEach((_, i) => setTimeout(() => downloadOutput(out, i), i * 450));
+  });
 
   // Trascina e rilascia
   ['dragenter', 'dragover'].forEach((t) => document.addEventListener(t, (e) => {
@@ -166,6 +178,7 @@ function buildControls() {
 
 function syncControls() {
   const s = state.settings;
+  for (const b of el.parts.children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === s.parts));
   for (const b of el.aspects.children) b.setAttribute('aria-checked', String(b.dataset.v === s.aspect));
   el.pos.value = Math.round(s.t * 100);
   el.posOut.textContent = `${Math.round(s.t * 100)} %`;
@@ -176,6 +189,53 @@ function syncControls() {
   el.qField.hidden = s.fmt !== 'jpeg';
   el.q.value = s.q;
   el.qOut.textContent = String(s.q);
+}
+
+/** Crea anteprime, miniature e pulsanti per n parti (solo se n è cambiato). */
+function buildSlots(n) {
+  if (slots.n === n) return;
+  const labels = PART_LABELS[n];
+  slots.n = n;
+  slots.canvases = labels.map((l, i) => {
+    const cv = document.createElement('canvas');
+    cv.setAttribute('aria-label', `Parte ${i + 1}, ${l}`);
+    return cv;
+  });
+  el.xgrid.replaceChildren(...slots.canvases);
+  slots.imgs = [];
+  slots.infos = [];
+  el.outgrid.replaceChildren(...labels.map((l, i) => {
+    const fig = document.createElement('figure');
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    const img = Object.assign(document.createElement('img'), { id: `img${i + 1}`, alt: `Parte ${i + 1}, ${l}` });
+    thumb.append(img);
+    const cap = document.createElement('figcaption');
+    cap.className = 'mono';
+    const b = document.createElement('b');
+    b.textContent = `${i + 1} · ${l}`;
+    const info = Object.assign(document.createElement('span'), { id: `o${i + 1}`, textContent: '—' });
+    cap.append(b, info);
+    fig.append(thumb, cap);
+    slots.imgs.push(img);
+    slots.infos.push(info);
+    return fig;
+  }));
+  slots.buttons = labels.map((l, i) => {
+    const btn = Object.assign(document.createElement('button'), {
+      type: 'button', className: 'btn', id: `dl${i + 1}`, disabled: true, textContent: `↓ ${i + 1} · ${n === 4 ? l.replace('centro-', 'c-') : l}`,
+    });
+    btn.addEventListener('click', () => downloadOutput(state.out, i));
+    return btn;
+  });
+  el.dlParts.replaceChildren(...slots.buttons);
+  for (const node of [el.xgrid, el.outgrid, el.dlParts]) {
+    node.style.setProperty('--n', String(n));
+    node.dataset.n = String(n);
+  }
+  el.dlAll.textContent = n === 2 ? '↓ Scarica entrambe' : `↓ Scarica tutte e ${n}`;
+  el.tip.innerHTML = `Su X seleziona le immagini <b>in ordine</b>: ${labels.map((l, i) => `${i + 1} (${l})`).join(', ')}.`;
+  el.gridNote.hidden = n === 2;
 }
 
 /* ------------------------------------------------------------ caricamento */
@@ -204,7 +264,7 @@ async function openFile(file) {
   }
 }
 
-/* ------------------------------------------------------------ dittico: aggiornamento */
+/* ------------------------------------------------------------ panorama: aggiornamento */
 
 /** Ricalcola il piano e le anteprime; pianifica la generazione dei file. */
 function changed(geometry = true) {
@@ -214,13 +274,14 @@ function changed(geometry = true) {
     const s = state.settings;
     try {
       state.plan = makePlan(state.W, state.H, {
-        ratio: ASPECTS[s.aspect], t: s.t, rho: s.rho / 100, maxSide: s.maxSide,
+        ratio: ASPECTS[s.aspect], t: s.t, rho: s.rho / 100, maxSide: s.maxSide, n: s.parts,
       });
     } catch (err) {
       status(err.message, 'err');
       return;
     }
     el.posField.classList.toggle('off', !state.plan.crop.axis);
+    buildSlots(state.plan.n);
     drawSource();
     drawX();
   }
@@ -230,7 +291,7 @@ function changed(geometry = true) {
 }
 
 function drawSource() {
-  const { crop, left, right, strip } = state.plan;
+  const { crop, parts, strips } = state.plan;
   const pv = state.preview, k = state.k;
   const c = el.src;
   c.width = pv.width;
@@ -251,9 +312,10 @@ function drawSource() {
   ctx.fill('evenodd');
   ctx.restore();
 
-  // fascia centrale eliminata, tratteggio obliquo
-  if (strip > 0) {
-    const sx = (left.x + left.w) * k, sw = strip * k;
+  // fasce eliminate, tratteggio obliquo
+  strips.forEach((strip, j) => {
+    if (strip <= 0) return;
+    const sx = (parts[j].x + parts[j].w) * k, sw = strip * k;
     ctx.save();
     ctx.beginPath();
     ctx.rect(sx, cr.y, sw, cr.h);
@@ -270,7 +332,7 @@ function drawSource() {
       ctx.stroke();
     }
     ctx.restore();
-  }
+  });
 
   // bordo del ritaglio
   if (crop.axis) {
@@ -286,7 +348,9 @@ function drawSource() {
   ctx.setLineDash([lw * 5, lw * 3]);
   ctx.shadowColor = 'rgba(0,0,0,0.6)';
   ctx.shadowBlur = lw * 2;
-  for (const x of new Set([(left.x + left.w) * k, right.x * k])) {
+  const cuts = new Set();
+  strips.forEach((_, j) => { cuts.add((parts[j].x + parts[j].w) * k); cuts.add(parts[j + 1].x * k); });
+  for (const x of cuts) {
     ctx.beginPath();
     ctx.moveTo(x, cr.y);
     ctx.lineTo(x, cr.y + cr.h);
@@ -294,8 +358,8 @@ function drawSource() {
   }
   ctx.restore();
 
-  // etichette 1 e 2
-  const fs = Math.max(12, pv.width / 28);
+  // etichette 1 … n
+  const fs = Math.max(12, Math.min(pv.width / 28, (parts[0].w * k) / 3));
   ctx.font = `600 ${fs}px "JetBrains Mono", monospace`;
   ctx.textBaseline = 'top';
   const label = (txt, x) => {
@@ -305,48 +369,47 @@ function drawSource() {
     ctx.fillStyle = '#4fd8ff';
     ctx.fillText(txt, x + pad, cr.y + fs * 0.5 + pad * 0.8);
   };
-  label('1', left.x * k + fs * 0.5);
-  label('2', right.x * k + fs * 0.5);
+  parts.forEach((r, i) => label(String(i + 1), r.x * k + fs * 0.5));
 }
 
 function drawX() {
-  const { left, right } = state.plan;
+  const { parts } = state.plan;
   const k = state.k;
-  const w = Math.max(1, Math.round(left.w * k));
-  const h = Math.max(1, Math.round(left.h * k));
-  for (const [cv, r] of [[el.pvL, left], [el.pvR, right]]) {
+  const w = Math.max(1, Math.round(parts[0].w * k));
+  const h = Math.max(1, Math.round(parts[0].h * k));
+  parts.forEach((r, i) => {
+    const cv = slots.canvases[i];
     cv.width = w;
     cv.height = h;
     const ctx = cv.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(state.preview, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, w, h);
-  }
+  });
   layoutX();
 }
 
 /** Limita l'altezza dell'anteprima affiancata a circa metà schermo. */
 function layoutX() {
   if (!state.plan || el.work.hidden) return;
-  const { left } = state.plan;
-  const totalRatio = (2 + X_GAP_RHO) * (left.w / left.h);
+  const { parts, n } = state.plan;
+  const totalRatio = (n + (n - 1) * X_GAP_RHO) * (parts[0].w / parts[0].h);
   const maxH = Math.min(window.innerHeight * 0.55, 620);
   const avail = el.xgrid.parentElement.clientWidth - 28;
   el.xgrid.style.width = `${Math.max(120, Math.min(avail, maxH * totalRatio))}px`;
-  el.xgrid.style.columnGap = `${(X_GAP_RHO / (2 + X_GAP_RHO)) * 100}%`;
+  el.xgrid.style.columnGap = `${(X_GAP_RHO / (n + (n - 1) * X_GAP_RHO)) * 100}%`;
 }
 
-/* ------------------------------------------------------------ dittico: generazione */
+/* ------------------------------------------------------------ panorama: generazione */
 
 function invalidateOutputs() {
   state.job++;
-  el.img1.removeAttribute('src');
-  el.img2.removeAttribute('src');
+  slots.imgs.forEach((img) => img.removeAttribute('src'));
   releaseOutputs(state.out);
   state.out = null;
-  for (const b of [el.share, el.dl1, el.dl2, el.dlBoth]) b.disabled = true;
+  for (const b of [el.share, el.dlAll, ...slots.buttons]) b.disabled = true;
   if (state.plan) {
     const o = state.plan.out;
-    el.o1.textContent = el.o2.textContent = `${o.w}×${o.h} px · …`;
+    slots.infos.forEach((info) => { info.textContent = `${o.w}×${o.h} px · …`; });
   }
 }
 
@@ -357,20 +420,19 @@ async function generate() {
   const type = s.fmt === 'png' ? 'image/png' : 'image/jpeg';
   status('Elaborazione…', 'busy');
   try {
-    const blobs = await renderHalves(state.img, p, { type, quality: s.q / 100 });
+    const blobs = await renderParts(state.img, p, { type, quality: s.q / 100 });
     if (job !== state.job) return; // superato da una modifica successiva
-    const names = outputNames(state.name, s.fmt === 'png' ? 'png' : 'jpg');
+    const names = outputNames(state.name, s.fmt === 'png' ? 'png' : 'jpg', p.n);
     const now = Date.now();
     const files = blobs.map((b, i) => new File([b], names[i], { type, lastModified: now + i }));
     const out = await prepareOutputs(files);
     if (job !== state.job) { releaseOutputs(out); return; }
     state.out = out;
-    el.img1.src = out.src(0);
-    el.img2.src = out.src(1);
-
     const dims = `${p.out.w}×${p.out.h} px`;
-    el.o1.textContent = `${dims} · ${formatBytes(blobs[0].size)}`;
-    el.o2.textContent = `${dims} · ${formatBytes(blobs[1].size)}`;
+    blobs.forEach((b, i) => {
+      slots.imgs[i].src = out.src(i);
+      slots.infos[i].textContent = `${dims} · ${formatBytes(b.size)}`;
+    });
 
     const heavy = blobs.some((b) => b.size > X_MAX_BYTES);
     el.warn.hidden = !heavy;
@@ -380,9 +442,9 @@ async function generate() {
 
     el.share.hidden = !canShareFiles(files);
     el.pressHint.hidden = !IS_TOUCH;
-    for (const b of [el.share, el.dl1, el.dl2, el.dlBoth]) b.disabled = false;
+    for (const b of [el.share, el.dlAll, ...slots.buttons]) b.disabled = false;
     statusClear();
-    if (p.out.scale < 1) status(`Ridotte a ${dims} (limite ${s.maxSide} px)`);
+    if (p.out.scale < 1) status(`Ogni immagine ridotta a ${dims} (limite ${s.maxSide} px)`);
   } catch (err) {
     if (job === state.job) status(err.message || 'Errore durante l\'elaborazione.', 'err');
   }

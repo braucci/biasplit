@@ -166,14 +166,14 @@ input[type="range"]::-moz-range-thumb {
 /* ---------- anteprima stile X ---------- */
 .xpost { display: flex; justify-content: center; background: #000; border-radius: 12px; padding: 14px; }
 .xgrid {
-  display: grid; grid-template-columns: 1fr 1fr;
+  display: grid; grid-template-columns: repeat(var(--n, 2), 1fr);
   column-gap: calc(100% * 0.02 / 2.02); /* fessura = 2 % della larghezza di una metà */
   width: 100%;
 }
 .xgrid canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: #111; }
 
 /* ---------- uscita ---------- */
-.outgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.outgrid { display: grid; grid-template-columns: repeat(var(--n, 2), 1fr); gap: 10px; margin-bottom: 12px; }
 .outgrid figure { margin: 0; display: grid; gap: 6px; align-content: start; }
 .thumb {
   display: flex; align-items: center; justify-content: center; min-height: 120px;
@@ -243,3 +243,13 @@ button.ver { background: transparent; font-family: var(--mono); cursor: pointer;
 .mz-note { margin-top: 10px; }
 .outline { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; word-break: break-all; }
 .actions .wide { grid-column: 1 / -1; }
+
+/* ---------- panorama a più immagini ---------- */
+#dlParts { grid-template-columns: repeat(var(--n, 2), 1fr); margin-bottom: 10px; }
+#dlParts .btn { padding-left: 8px; padding-right: 8px; font-size: 14px; }
+.outgrid figcaption { word-break: break-word; }
+@media (max-width: 420px) {
+  #dlParts[data-n="4"] { grid-template-columns: 1fr 1fr; }
+  .outgrid[data-n="4"] figcaption { font-size: 11px; }
+}
+#gridNote { margin-top: 6px; }

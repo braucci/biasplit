@@ -1,7 +1,7 @@
 {
-  "name": "BiaSplit — Dittici panoramici e mosaici per X",
+  "name": "BiaSplit — Dittici, trittici e mosaici per X",
   "short_name": "BiaSplit",
-  "description": "Divide una foto in due metà da pubblicare affiancate su X, o la ricompone come mosaico di tessere dai bordi logori.",
+  "description": "Divide una foto in 2, 3 o 4 parti da pubblicare affiancate su X, o la ricompone come mosaico di tessere dai bordi logori.",
   "lang": "it",
   "start_url": "./",
   "scope": "./",

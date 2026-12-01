@@ -2,6 +2,18 @@
 
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il versionamento semantico.
 
+## [1.3.0] — 2026-12-01
+
+### Aggiunto
+- Modulo **Panorama per X** (già «Dittico per X»): la foto si divide in 2, 3 o 4 immagini affiancate (dittico, trittico, quattro parti), con anteprima, miniature e pulsanti di scaricamento per ciascuna parte.
+- Compensazione della fessura generalizzata: fra parti consecutive si eliminano n−1 fasce uguali (differenze di al più 1 px).
+- Nomi dei file per posizione: `_1_sx`, `_2_centro`, `_3_dx` (trittico); `_1_sx` … `_4_dx` (quattro parti).
+- Avviso sulla griglia classica di X per 3 e 4 immagini.
+- Test: trittico e quattro parti nel motore (27 test) e nel controllo a livello di pixel.
+
+### Modificato
+- `core.splitParts()` e `render.renderParts()` sostituiscono la logica a due metà; `splitRects()` e `renderHalves()` restano per compatibilità.
+
 ## [1.2.1] — 2026-11-29
 
 ### Corretto

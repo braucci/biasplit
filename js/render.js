@@ -131,13 +131,14 @@ export function canvasToBlob(canvas, type = 'image/jpeg', quality = 0.92) {
 }
 
 /**
- * Genera i due Blob (sinistra, destra) secondo il piano calcolato da core.plan().
- * Le metà sono elaborate in sequenza per contenere il picco di memoria.
+ * Genera un Blob per ciascuna parte (da sinistra a destra) secondo il piano
+ * calcolato da core.plan(). Le parti sono elaborate in sequenza per contenere
+ * il picco di memoria.
  */
-export async function renderHalves(src, p, { type = 'image/jpeg', quality = 0.92 } = {}) {
+export async function renderParts(src, p, { type = 'image/jpeg', quality = 0.92 } = {}) {
   const bg = type === 'image/jpeg' ? '#ffffff' : null;
   const blobs = [];
-  for (const rect of [p.left, p.right]) {
+  for (const rect of p.parts || [p.left, p.right]) {
     const c = renderRegion(src, rect, p.out.w, p.out.h, bg);
     try {
       blobs.push(await canvasToBlob(c, type, quality));
@@ -147,6 +148,9 @@ export async function renderHalves(src, p, { type = 'image/jpeg', quality = 0.92
   }
   return blobs;
 }
+
+/** Nome storico, per compatibilità. */
+export const renderHalves = renderParts;
 
 /** Copia ridotta dell'intera immagine per le anteprime a schermo. */
 export function makePreview(src, W, H, maxSide = 1400) {

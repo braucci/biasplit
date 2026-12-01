@@ -1,8 +1,8 @@
 # BiaSplit
 
-**Dittici panoramici e mosaici per X.** Da una sola foto, due moduli:
+**Dittici, trittici e mosaici per X.** Da una sola foto, due moduli:
 
-- **Dittico per X** — la foto viene divisa in due metà da pubblicare affiancate su X: accostate dall'impaginazione del post, ricompongono un'unica veduta panoramica.
+- **Panorama per X** — la foto viene divisa in 2, 3 o 4 immagini (dittico, trittico, quattro parti) da pubblicare affiancate su X: accostate dall'impaginazione del post, ricompongono un'unica veduta panoramica.
 - **Mosaico** — la foto viene ricomposta come una griglia di tessere (3×3 o a scelta) stampate separatamente e accostate, con bordi logori, ritagli imperfetti, ombra e riflessi di resina.
 
 ▶ **App:** https://braucci.github.io/biasplit/
@@ -12,9 +12,11 @@ L'elaborazione avviene interamente nel browser: la foto non viene caricata su al
 ## Uso
 
 1. **Scegli una foto** (dal rullino sul telefono; trascinandola o incollandola sul computer).
-2. Se serve, imposta il **formato del panorama** e la **compensazione della fessura** (vedi sotto).
+2. Scegli il **numero di immagini** (2, 3 o 4) e, se serve, il **formato del panorama** e la **compensazione della fessura** (vedi sotto).
 3. Tocca **Salva in Foto / Condividi**: su iPhone e iPad il foglio di condivisione offre *Salva 2 immagini*. In alternativa usa i pulsanti di scaricamento, oppure tieni premuta ciascuna immagine nella sezione *Uscita* e scegli *Salva in Foto* (funziona in qualunque browser, Chrome compreso).
-4. Su X allega le immagini **in ordine**: prima la `_1_sx`, poi la `_2_dx`.
+4. Su X allega le immagini **in ordine**: `_1_sx`, poi (nel trittico) `_2_centro`, infine `_dx`.
+
+Con 3 o 4 immagini l'effetto riesce nei client che le mostrano affiancate (come l'app per iPad); quelli con la griglia classica le dispongono una grande e due piccole, o 2×2.
 
 **Mosaico.** Scegli righe e colonne, poi regola fuga, usura dei bordi, irregolarità del taglio, ombra, riflessi e variazione tonale; «Rimescola» genera una nuova variante di bordi e rotazioni. Il risultato è un'unica immagine da salvare o condividere.
 
